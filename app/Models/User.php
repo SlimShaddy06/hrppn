@@ -1,0 +1,211 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use App\Enums\SystemRole;
+use Database\Factories\UserFactory;
+use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
+use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Models\Contracts\HasDefaultTenant;
+use Filament\Models\Contracts\HasTenants;
+use Filament\Panel;
+use Illuminate\Contracts\Translation\HasLocalePreference;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
+use Spatie\Permission\Traits\HasRoles;
+
+/**
+ * @property int $id
+ * @property string $name
+ * @property string $email
+ * @property string $locale
+ * @property bool $is_active
+ * @property string|null $app_authentication_secret
+ * @property array<int, string>|null $app_authentication_recovery_codes
+ * @property Carbon|null $last_login_at
+ * @property Carbon|null $last_activity_at
+ * @property Carbon|null $password_changed_at
+ */
+class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, HasDefaultTenant, HasLocalePreference, HasTenants
+{
+    /** @use HasFactory<UserFactory> */
+    use HasFactory,
+        HasRoles,
+        InteractsWithAppAuthentication,
+        InteractsWithAppAuthenticationRecovery,
+        LogsActivity,
+        Notifiable,
+        SoftDeletes;
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        'name',
+        'email',
+        'password',
+        'locale',
+        'is_active',
+        'last_login_at',
+        'last_activity_at',
+        'password_changed_at',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'password',
+        'remember_token',
+        'app_authentication_secret',
+        'app_authentication_recovery_codes',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+            'is_active' => 'boolean',
+            'last_login_at' => 'datetime',
+            'last_activity_at' => 'datetime',
+            'password_changed_at' => 'datetime',
+        ];
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->logOnly(['name', 'email', 'locale', 'is_active'])
+            ->logOnlyDirty()
+            ->dontLogEmptyChanges();
+    }
+
+    public function preferredLocale(): string
+    {
+        return $this->locale ?: 'ms';
+    }
+
+    /**
+     * @return BelongsToMany<Branch, $this>
+     */
+    public function branches(): BelongsToMany
+    {
+        return $this->belongsToMany(Branch::class)
+            ->withPivot(['is_default'])
+            ->withTimestamps();
+    }
+
+    public function canAccessPanel(Panel $panel): bool
+    {
+        return (bool) $this->is_active;
+    }
+
+    /**
+     * @return Collection<int, Branch>
+     */
+    public function getTenants(Panel $panel): Collection
+    {
+        if ($this->isStateWideUser()) {
+            return Branch::query()
+                ->where('is_active', true)
+                ->orderBy('code')
+                ->get();
+        }
+
+        return $this->branches()
+            ->where('branches.is_active', true)
+            ->orderBy('branches.code')
+            ->get();
+    }
+
+    public function canAccessTenant(Model $tenant): bool
+    {
+        if (! $tenant instanceof Branch || ! $tenant->is_active) {
+            return false;
+        }
+
+        if ($this->isStateWideUser()) {
+            return true;
+        }
+
+        return $this->branches()
+            ->whereKey($tenant->getKey())
+            ->exists();
+    }
+
+    public function getDefaultTenant(Panel $panel): ?Model
+    {
+        /** @var Branch|null $defaultBranch */
+        $defaultBranch = $this->branches()
+            ->where('branches.is_active', true)
+            ->wherePivot('is_default', true)
+            ->first();
+
+        if ($defaultBranch !== null) {
+            return $defaultBranch;
+        }
+
+        return $this->getTenants($panel)->first();
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasAnyBranchRole([SystemRole::SuperAdmin->value]);
+    }
+
+    public function isStateWideUser(): bool
+    {
+        return $this->hasAnyBranchRole([
+            SystemRole::SuperAdmin->value,
+            SystemRole::HrPpn->value,
+        ]);
+    }
+
+    public function requiresTwoFactorAuthentication(): bool
+    {
+        /** @var array<int, string> $mandatoryRoles */
+        $mandatoryRoles = config('hrppn.security.mandatory_2fa_roles', []);
+
+        return $this->hasAnyBranchRole($mandatoryRoles);
+    }
+
+    public function hasTwoFactorEnabled(): bool
+    {
+        return filled($this->getAppAuthenticationSecret());
+    }
+
+    /**
+     * Check if the user holds any of the given role names across any branch/team.
+     *
+     * @param  array<int, string>  $roleNames
+     */
+    public function hasAnyBranchRole(array $roleNames): bool
+    {
+        $tableNames = config('permission.table_names');
+
+        return DB::table($tableNames['model_has_roles'])
+            ->join($tableNames['roles'], $tableNames['roles'].'.id', '=', $tableNames['model_has_roles'].'.role_id')
+            ->where($tableNames['model_has_roles'].'.model_type', $this->getMorphClass())
+            ->where($tableNames['model_has_roles'].'.model_id', $this->getKey())
+            ->whereIn($tableNames['roles'].'.name', $roleNames)
+            ->exists();
+    }
+}

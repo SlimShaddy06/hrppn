@@ -1,0 +1,237 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\SystemRole;
+use App\Filament\Resources\Settings\Pages\ListSettings;
+use App\Filament\Resources\Users\Pages\ListUsers;
+use App\Models\Activity;
+use App\Models\Branch;
+use App\Models\Role;
+use App\Models\Setting;
+use App\Models\User;
+use App\Support\BranchContext;
+use Database\Seeders\BranchSeeder;
+use Database\Seeders\RoleAndPermissionSeeder;
+use Database\Seeders\SettingSeeder;
+use Database\Seeders\UserSeeder;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
+use Spatie\Permission\PermissionRegistrar;
+
+beforeEach(function (): void {
+    $this->seed([
+        BranchSeeder::class,
+        RoleAndPermissionSeeder::class,
+        UserSeeder::class,
+        SettingSeeder::class,
+    ]);
+});
+
+it('isolates belongs-to-branch models via global scope and prevents branch_id spoofing', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    /** @var Branch $kemaman */
+    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+
+    $context = app(BranchContext::class);
+
+    $context->setBranch($besut);
+    $spoofedSetting = Setting::query()->create([
+        'branch_id' => $kemaman->getKey(), // attempted spoofing!
+        'group' => 'general',
+        'key' => 'isolated_secret_key',
+        'value' => 'besut-only-value',
+        'type' => 'string',
+    ]);
+
+    expect($spoofedSetting->branch_id)->toBe($besut->getKey());
+
+    $context->setBranch($kemaman);
+    expect(Setting::query()->where('key', 'isolated_secret_key')->exists())->toBeFalse();
+
+    $context->setBranch($besut);
+    expect(Setting::query()->where('key', 'isolated_secret_key')->exists())->toBeTrue();
+});
+
+it('blocks branch admin from accessing another branch tenant, records, or policies', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    /** @var Branch $kemaman */
+    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var User $kemamanAdmin */
+    $kemamanAdmin = User::query()->where('email', 'admin.kmn@ppnt.test')->firstOrFail();
+
+    $context = app(BranchContext::class);
+    $context->setBranch($kemaman);
+    $kemamanSetting = Setting::query()->create([
+        'group' => 'general',
+        'key' => 'kemaman_private_setting',
+        'value' => 'secret-kmn',
+        'type' => 'string',
+    ]);
+    $context->clear();
+
+    // Direct tenant check
+    expect($besutAdmin->canAccessTenant($besut))->toBeTrue();
+    expect($besutAdmin->canAccessTenant($kemaman))->toBeFalse();
+
+    // HTTP access to own branch succeeds; access to Kemaman branch is blocked (404 by Filament IdentifyTenant)
+    $this->actingAs($besutAdmin)
+        ->get("/admin/{$besut->code}")
+        ->assertOk();
+
+    $this->actingAs($besutAdmin)
+        ->get("/admin/{$kemaman->code}")
+        ->assertNotFound();
+
+    $this->actingAs($besutAdmin)
+        ->get("/admin/{$kemaman->code}/settings")
+        ->assertNotFound();
+
+    $this->actingAs($besutAdmin)
+        ->get("/admin/{$kemaman->code}/settings/{$kemamanSetting->getKey()}/edit")
+        ->assertNotFound();
+
+    $this->actingAs($besutAdmin)
+        ->get("/admin/{$kemaman->code}/users/{$kemamanAdmin->getKey()}/edit")
+        ->assertNotFound();
+
+    // Policy check inside Besut context denies viewing/updating Kemaman user & setting
+    $context->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+    $besutAdmin->unsetRelation('roles')->unsetRelation('permissions');
+
+    expect($besutAdmin->can('view', $kemamanSetting))->toBeFalse();
+    expect($besutAdmin->can('update', $kemamanSetting))->toBeFalse();
+    expect($besutAdmin->can('view', $kemamanAdmin))->toBeFalse();
+    expect($besutAdmin->can('update', $kemamanAdmin))->toBeFalse();
+});
+
+it('shows only active branch records in Filament resources for branch admin', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    /** @var Branch $kemaman */
+    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var User $kemamanAdmin */
+    $kemamanAdmin = User::query()->where('email', 'admin.kmn@ppnt.test')->firstOrFail();
+
+    $context = app(BranchContext::class);
+    $context->setBranch($besut);
+    $besutSetting = Setting::query()->create([
+        'group' => 'general',
+        'key' => 'besut_only_key',
+        'value' => '1',
+        'type' => 'string',
+    ]);
+
+    $context->setBranch($kemaman);
+    $kemamanSetting = Setting::query()->create([
+        'group' => 'general',
+        'key' => 'kemaman_only_key',
+        'value' => '1',
+        'type' => 'string',
+    ]);
+    $context->clear();
+
+    $this->actingAs($besutAdmin);
+    Filament::setTenant($besut);
+    $context->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    Livewire::test(ListSettings::class)
+        ->assertCanSeeTableRecords([$besutSetting])
+        ->assertCanNotSeeTableRecords([$kemamanSetting]);
+
+    Livewire::test(ListUsers::class)
+        ->assertCanSeeTableRecords([$besutAdmin])
+        ->assertCanNotSeeTableRecords([$kemamanAdmin]);
+});
+
+it('allows state-wide HR PPN and Super Admin to switch between all active branches', function (): void {
+    /** @var Branch $ppnt */
+    $ppnt = Branch::query()->where('code', 'PPNT')->firstOrFail();
+    /** @var Branch $kemaman */
+    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppnt.test')->firstOrFail();
+    $hrPpn->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppnt.test')->firstOrFail();
+    $superAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    expect($hrPpn->canAccessTenant($ppnt))->toBeTrue();
+    expect($hrPpn->canAccessTenant($kemaman))->toBeTrue();
+
+    $this->actingAs($hrPpn)
+        ->get("/admin/{$kemaman->code}/settings")
+        ->assertOk();
+
+    $this->actingAs($superAdmin)
+        ->get("/admin/{$kemaman->code}/branches")
+        ->assertOk();
+});
+
+it('enforces read-only access for auditor role', function (): void {
+    /** @var Branch $ppnt */
+    $ppnt = Branch::query()->where('code', 'PPNT')->firstOrFail();
+    /** @var User $auditor */
+    $auditor = User::query()->where('email', 'auditor@ppnt.test')->firstOrFail();
+
+    $this->actingAs($auditor)
+        ->get("/admin/{$ppnt->code}/activities")
+        ->assertOk();
+
+    $this->actingAs($auditor)
+        ->get("/admin/{$ppnt->code}/settings/create")
+        ->assertForbidden();
+
+    $this->actingAs($auditor)
+        ->get("/admin/{$ppnt->code}/users/create")
+        ->assertForbidden();
+});
+
+it('supports branch-scoped roles via spatie teams', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    /** @var Branch $kemaman */
+    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+
+    /** @var User $user */
+    $user = User::factory()->create();
+    $user->branches()->sync([$besut->getKey(), $kemaman->getKey()]);
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($besut->getKey());
+    $user->assignRole(SystemRole::BranchAdmin->value);
+
+    $registrar->setPermissionsTeamId($kemaman->getKey());
+    $user->unsetRelation('roles')->unsetRelation('permissions');
+    $user->assignRole(SystemRole::Auditor->value);
+
+    $registrar->setPermissionsTeamId($besut->getKey());
+    $user->unsetRelation('roles')->unsetRelation('permissions');
+    expect($user->hasRole(SystemRole::BranchAdmin->value))->toBeTrue();
+    expect($user->can('Create:User'))->toBeTrue();
+
+    $registrar->setPermissionsTeamId($kemaman->getKey());
+    $user->unsetRelation('roles')->unsetRelation('permissions');
+    expect($user->hasRole(SystemRole::Auditor->value))->toBeTrue();
+    expect($user->can('Create:User'))->toBeFalse();
+    expect($user->can('ViewAny:Activity'))->toBeTrue();
+
+    expect(Role::query()->where('branch_id', $besut->getKey())->exists())->toBeTrue();
+    expect(Activity::query()->withoutGlobalScope('branch')->count())->toBeGreaterThanOrEqual(0);
+});

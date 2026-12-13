@@ -1,0 +1,229 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Resources\Users;
+
+use App\Enums\SystemRole;
+use App\Filament\Resources\Users\Pages\CreateUser;
+use App\Filament\Resources\Users\Pages\EditUser;
+use App\Filament\Resources\Users\Pages\ListUsers;
+use App\Models\Branch;
+use App\Models\User;
+use App\Support\BranchContext;
+use BackedEnum;
+use Filament\Actions\EditAction;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\TernaryFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
+
+class UserResource extends Resource
+{
+    protected static ?string $model = User::class;
+
+    protected static ?string $tenantOwnershipRelationshipName = 'branches';
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-users';
+
+    protected static ?int $navigationSort = 20;
+
+    protected static ?string $recordTitleAttribute = 'name';
+
+    public static function getModelLabel(): string
+    {
+        return __('hrppn.resources.user.label');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('hrppn.resources.user.plural');
+    }
+
+    public static function getNavigationGroup(): ?string
+    {
+        return __('hrppn.nav.groups.security');
+    }
+
+    /**
+     * @return Builder<Model>
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $branchId = app(BranchContext::class)->id();
+
+        if ($branchId !== null) {
+            $query->whereHas('branches', fn (Builder $branchQuery): Builder => $branchQuery->whereKey($branchId));
+        }
+
+        return $query;
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make(__('hrppn.resources.user.sections.account'))
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('name')
+                            ->label(__('hrppn.resources.user.fields.name'))
+                            ->required()
+                            ->maxLength(255),
+
+                        TextInput::make('email')
+                            ->label(__('hrppn.resources.user.fields.email'))
+                            ->email()
+                            ->required()
+                            ->maxLength(255)
+                            ->unique(ignoreRecord: true),
+
+                        TextInput::make('password')
+                            ->label(__('hrppn.resources.user.fields.password'))
+                            ->password()
+                            ->revealable()
+                            ->rule(Password::defaults())
+                            ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? Hash::make($state) : null)
+                            ->dehydrated(fn (?string $state): bool => filled($state))
+                            ->required(fn (string $operation): bool => $operation === 'create'),
+
+                        Select::make('locale')
+                            ->label(__('hrppn.resources.user.fields.locale'))
+                            ->options(config('hrppn.locales', ['ms' => 'Bahasa Melayu', 'en' => 'English']))
+                            ->default('ms')
+                            ->required(),
+
+                        Toggle::make('is_active')
+                            ->label(__('hrppn.resources.user.fields.is_active'))
+                            ->default(true),
+                    ]),
+
+                Section::make(__('hrppn.resources.user.sections.access'))
+                    ->columns(2)
+                    ->schema([
+                        Select::make('role_name')
+                            ->label(__('hrppn.resources.user.fields.role'))
+                            ->options(function (): array {
+                                /** @var User|null $actor */
+                                $actor = Auth::user();
+                                $options = SystemRole::options();
+
+                                if ($actor === null || ! $actor->isStateWideUser()) {
+                                    unset(
+                                        $options[SystemRole::SuperAdmin->value],
+                                        $options[SystemRole::HrPpn->value],
+                                    );
+                                }
+
+                                return $options;
+                            })
+                            ->required()
+                            ->afterStateHydrated(function (Select $component, ?User $record): void {
+                                if ($record === null) {
+                                    return;
+                                }
+
+                                $component->state($record->getRoleNames()->first());
+                            })
+                            ->dehydrated(true),
+
+                        Select::make('branches')
+                            ->label(__('hrppn.resources.user.fields.branches'))
+                            ->relationship(
+                                name: 'branches',
+                                titleAttribute: 'name',
+                                modifyQueryUsing: function ($query) {
+                                    /** @var User|null $actor */
+                                    $actor = Auth::user();
+                                    $tenant = Filament::getTenant();
+
+                                    if ($actor !== null && ! $actor->isStateWideUser() && $tenant instanceof Branch) {
+                                        $query->whereKey($tenant->getKey());
+                                    }
+
+                                    return $query->orderBy('code');
+                                },
+                            )
+                            ->multiple()
+                            ->preload()
+                            ->default(function (): array {
+                                $tenant = Filament::getTenant();
+
+                                return $tenant instanceof Branch ? [$tenant->getKey()] : [];
+                            })
+                            ->required(),
+                    ]),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('name')
+                    ->label(__('hrppn.resources.user.fields.name'))
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('email')
+                    ->label(__('hrppn.resources.user.fields.email'))
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('roles.name')
+                    ->label(__('hrppn.resources.user.fields.role'))
+                    ->badge()
+                    ->formatStateUsing(function (?string $state): string {
+                        if ($state === null) {
+                            return '-';
+                        }
+
+                        return SystemRole::tryFrom($state)?->getLabel() ?? $state;
+                    })
+                    ->color('primary'),
+
+                IconColumn::make('is_active')
+                    ->label(__('hrppn.resources.user.fields.is_active'))
+                    ->boolean(),
+
+                IconColumn::make('two_factor_enabled')
+                    ->label(__('hrppn.resources.user.fields.two_factor_status'))
+                    ->state(fn (User $record): bool => $record->hasTwoFactorEnabled())
+                    ->boolean(),
+
+                TextColumn::make('last_login_at')
+                    ->label(__('hrppn.resources.user.fields.last_login_at'))
+                    ->dateTime(config('hrppn.formatting.datetime', 'd/m/Y H:i'))
+                    ->placeholder('-'),
+            ])
+            ->filters([
+                TernaryFilter::make('is_active')
+                    ->label(__('hrppn.resources.user.fields.is_active')),
+            ])
+            ->recordActions([
+                EditAction::make(),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListUsers::route('/'),
+            'create' => CreateUser::route('/create'),
+            'edit' => EditUser::route('/{record}/edit'),
+        ];
+    }
+}

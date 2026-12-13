@@ -1,0 +1,33 @@
+@import '../../../../vendor/filament/filament/resources/css/theme.css';
+
+@source '../../../../app/Filament/**/*';
+@source '../../../../resources/views/filament/**/*';
+
+/* Peladang Green Custom Theme - HRPPN */
+:root {
+    --hrppn-emerald: #15803d;
+    --hrppn-emerald-dark: #14532d;
+    --hrppn-gold: #ca8a04;
+}
+
+.fi-simple-layout {
+    background-color: #f0fdf4;
+    background-image:
+        radial-gradient(circle at 15% 20%, rgba(21, 128, 61, 0.14) 0%, transparent 45%),
+        radial-gradient(circle at 85% 80%, rgba(202, 138, 4, 0.14) 0%, transparent 45%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320' preserveAspectRatio='none'%3E%3Cpath fill='%2315803d' fill-opacity='0.08' d='M0,224L60,213.3C120,203,240,181,360,186.7C480,192,600,224,720,224C840,224,960,192,1080,176C1200,160,1320,160,1380,160L1440,160L1440,320L1380,320C1320,320,1200,320,1080,320C960,320,840,320,720,320C600,320,480,320,360,320C240,320,120,320,60,320L0,320Z'/%3E%3Cpath fill='%23ca8a04' fill-opacity='0.07' d='M0,272L80,261.3C160,251,320,229,480,234.7C640,240,800,272,960,277.3C1120,283,1280,261,1360,250.7L1440,240L1440,320L1360,320C1280,320,1120,320,960,320C800,320,640,320,480,320C320,320,160,320,80,320L0,320Z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: bottom center;
+    background-size: cover;
+}
+
+.dark .fi-simple-layout {
+    background-color: #052e16;
+    background-image:
+        radial-gradient(circle at 15% 20%, rgba(34, 197, 94, 0.12) 0%, transparent 45%),
+        radial-gradient(circle at 85% 80%, rgba(234, 179, 8, 0.1) 0%, transparent 45%);
+}
+
+.fi-simple-main {
+    border-top: 4px solid var(--hrppn-emerald);
+}
