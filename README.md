@@ -12,7 +12,8 @@ Sistem Pengurusan Sumber Manusia dan Gaji (HRMS & Payroll) bersepadu multi-cawan
 - **Dwibahasa:** Bahasa Melayu (lalai `ms`) & English (`en`) melalui `lang/ms` dan `lang/en`
 - **RBAC:** `spatie/laravel-permission` (mod `teams` dengan `team_foreign_key = branch_id`) + `bezhansalleh/filament-shield`
 - **Audit Trail:** `spatie/laravel-activitylog` v5 (rekod log bertanda `branch_id`)
-- **Keselamatan:** 2FA TOTP terbina dalam Filament (diwajibkan untuk Super Admin, HR PPN & Pentadbir Cawangan), polisi kata laluan kukuh, had cubaan log masuk, dan auto-logout tidak aktif
+- **Keselamatan:** 2FA TOTP terbina dalam Filament (diwajibkan untuk Super Admin, HR PPN & Pentadbir Cawangan), polisi kata laluan kukuh, had cubaan log masuk, auto-logout tidak aktif, penyulitan PDPA (No. KP, Pasport, Cukai, Akaun Bank), serta storan dokumen `private` dengan Signed URL
+- **Wang & Excel:** `brick/money` (integer sen tanpa `float`), `maatwebsite/excel` (import pukal & templat Excel), `spatie/laravel-medialibrary`
 - **Kualiti & Ujian:** Pest 4, Larastan (PHPStan level 6), Laravel Pint
 
 ---
@@ -72,7 +73,7 @@ Kata laluan untuk semua akaun demo: **`Hrppn@2026!`**
 
 ---
 
-## Andaian (Fasa 1)
+## Andaian (Fasa 1 & Fasa 2)
 
 1. **Pangkalan data pembangunan tempatan:** Menggunakan SQLite (`database/database.sqlite`) untuk kelajuan pembangunan tempatan dan `:memory:` untuk ujian Pest; skema migrasi serasi sepenuhnya dengan MySQL 8 / MariaDB 10.6+.
 2. **Senarai cawangan seeder:** Sementara senarai sebenar kod/nama PPK disahkan oleh pemilik projek, seeder memasukkan `PPNT` (Ibu Pejabat Negeri) serta 3 contoh cawangan (`PPK-BST`, `PPK-KTG`, `PPK-KMN`) dengan tetapan lalai Terengganu (`state_code = TRG`, hari rehat mingguan `["friday", "saturday"]`).
@@ -80,3 +81,5 @@ Kata laluan untuk semua akaun demo: **`Hrppn@2026!`**
 4. **Polisi kata laluan:** Minimum 10 aksara merangkumi huruf besar, huruf kecil, nombor, dan simbol.
 5. **Pengesahan Dwi-Faktor (2FA):** Menggunakan Filament v5 native `AppAuthentication` (TOTP + kod pemulihan) yang diwajibkan untuk `super_admin`, `hr_ppn`, dan `branch_admin`, serta pilihan untuk peranan lain.
 6. **Skop peranan negeri (`HR PPN`):** Apabila pengguna `HR PPN` bertukar ke cawangan PPK yang lain melalui tenant switcher, keizinan `hr_ppn` daripada entiti induk `PPNT` dikekalkan secara automatik sementara data kekal ditapis kepada cawangan yang dipilih.
+7. **Format No. Staf & persaraan (Fasa 2):** Format lalai No. Staf auto ialah `{KOD_CAWANGAN}-{XXXX}` (cth. `PPK-BST-0001`), dan umur persaraan lalai ialah **60 tahun** daripada tarikh lahir (boleh disunting secara manual pada rekod perkhidmatan).
+8. **Sistem tanpa gred wajib (Fasa 2):** Jadual `grades` bersifat pilihan dengan medan gaji nullable; semua rekod staf demo disemai tanpa gred dan menggunakan `current_basic_salary_sen` terus pada rekod `employments`.

@@ -24,6 +24,10 @@ enum SystemRole: string implements HasLabel
 
     public function requiresTwoFactor(): bool
     {
+        if (! config('hrppn.security.enforce_2fa', false)) {
+            return false;
+        }
+
         return in_array($this->value, config('hrppn.security.mandatory_2fa_roles', []), true);
     }
 

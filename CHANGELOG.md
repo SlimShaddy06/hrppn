@@ -2,6 +2,26 @@
 
 Semua perubahan penting bagi projek **HRPPN** didokumentasikan dalam fail ini.
 
+## [0.2.0] - Fasa 2: Organisasi & Staf — 2026-12-14
+
+### Ditambah
+- **Struktur Organisasi:**
+  - Modul `Department` (`departments`), `Unit` (`units`), `Position` (`positions` dengan `approved_headcount`, kiraan diisi & kekosongan) diasingkan mengikut cawangan (`BelongsToBranch`).
+  - Modul `Grade` (`grades` — pilihan, medan gaji nullable) dan `EmploymentType` (`employment_types` — 7 taraf jawatan rasmi dengan flag kelayakan KWSP/PERKESO/SIP/Cuti/Elaun).
+- **Pengurusan Staf & PDPA:**
+  - Pemisahan rekod orang (`Employee`) dan rekod perkhidmatan per cawangan (`Employment` dengan `unique(branch_id, staff_no)`).
+  - Penyulitan PDPA (`ic_no`, `passport_no`, `income_tax_no`, `bank_account_no`), `ic_no_hash` unik global, serta paparan bertopeng (`XXXXXX-XX-1234` & `••••1234`) bagi peranan tidak berkuasa.
+  - Penguraian automatik No. KP Malaysia (`MalaysianIcParser`) untuk tarikh lahir, jantina, dan tarikh bersara (umur 60 tahun), serta pengendalian wang tepat dalam sen (`MoneyHelper` + `brick/money`).
+  - Pengurusan keluarga & kelayakan melalui RelationManager: Pasangan, Anak (pelepasan PCB), Waris Kecemasan, Pendidikan, dan Pengalaman Kerja.
+  - Storan dokumen staf (`EmployeeDocument`) pada disk `private` dengan amaran tarikh luput dan muat turun melalui Signed URL + `EmployeeDocumentPolicy` ([EmployeeDocumentController.php](file:///c:/Users/clien/OneDrive/Desktop/hrppn/app/Http/Controllers/EmployeeDocumentController.php)).
+- **Sejarah Gaji, Sejarah Perkhidmatan, Pertukaran Cawangan & Penamatan:**
+  - `UpdateBasicSalaryAction`, `RecordServiceEventAction`, `RequestBranchTransferAction`, `ApproveBranchTransferAction`, dan `TerminateEmploymentAction` (menggunakan database transaction).
+  - Aliran pertukaran cawangan (`BranchTransferResource`): permohonan PPK asal → kelulusan HR PPN → arkib automatik rekod lama (`is_archived = true`, baca sahaja) & penciptaan rekod aktif di PPK baharu.
+- **Import Pukal Excel & Seeder Demo:**
+  - `EmployeeTemplateExport` dan `EmployeesImport` (`maatwebsite/excel`) dengan validasi per baris dan laporan ralat.
+  - Seeder `EmploymentTypeSeeder`, `OrganizationSeeder`, dan `EmployeeSeeder` (30 staf demo merentas 4 cawangan tanpa gred wajib).
+- **Ujian Pest:** Ditambah `MalaysianIcAndMoneyTest` dan `PhaseTwoOrganizationAndStaffTest` (jumlah 28 ujian, 136 assertions lulus bersama Pint & Larastan level 6).
+
 ## [0.1.0] - Fasa 1: Asas (Foundation) — 2026-12-14
 
 ### Ditambah

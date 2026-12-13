@@ -17,7 +17,22 @@ class RoleAndPermissionSeeder extends Seeder
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        $models = ['Branch', 'User', 'Setting', 'Activity', 'Role'];
+        $models = [
+            'Branch',
+            'User',
+            'Setting',
+            'Activity',
+            'Role',
+            'Department',
+            'Unit',
+            'Grade',
+            'EmploymentType',
+            'Position',
+            'Employee',
+            'Employment',
+            'EmployeeDocument',
+            'BranchTransfer',
+        ];
         $actions = ['ViewAny', 'View', 'Create', 'Update', 'Delete', 'Restore', 'ForceDelete'];
 
         $allPermissions = [];
@@ -36,44 +51,85 @@ class RoleAndPermissionSeeder extends Seeder
             }
         }
 
+        $customPermissions = ['Approve:BranchTransfer'];
+        foreach ($customPermissions as $customPermission) {
+            Permission::query()->firstOrCreate([
+                'name' => $customPermission,
+                'guard_name' => 'web',
+            ]);
+            $allPermissions[] = $customPermission;
+        }
+
+        $readOnlyPhase2 = [
+            'ViewAny:Department', 'View:Department',
+            'ViewAny:Unit', 'View:Unit',
+            'ViewAny:Grade', 'View:Grade',
+            'ViewAny:EmploymentType', 'View:EmploymentType',
+            'ViewAny:Position', 'View:Position',
+            'ViewAny:Employee', 'View:Employee',
+            'ViewAny:Employment', 'View:Employment',
+            'ViewAny:EmployeeDocument', 'View:EmployeeDocument',
+            'ViewAny:BranchTransfer', 'View:BranchTransfer',
+        ];
+
+        $branchCrudPhase2 = [
+            'ViewAny:Department', 'View:Department', 'Create:Department', 'Update:Department', 'Delete:Department',
+            'ViewAny:Unit', 'View:Unit', 'Create:Unit', 'Update:Unit', 'Delete:Unit',
+            'ViewAny:Grade', 'View:Grade',
+            'ViewAny:EmploymentType', 'View:EmploymentType',
+            'ViewAny:Position', 'View:Position', 'Create:Position', 'Update:Position', 'Delete:Position',
+            'ViewAny:Employee', 'View:Employee', 'Create:Employee', 'Update:Employee', 'Delete:Employee',
+            'ViewAny:Employment', 'View:Employment', 'Create:Employment', 'Update:Employment', 'Delete:Employment',
+            'ViewAny:EmployeeDocument', 'View:EmployeeDocument', 'Create:EmployeeDocument', 'Delete:EmployeeDocument',
+            'ViewAny:BranchTransfer', 'View:BranchTransfer', 'Create:BranchTransfer', 'Delete:BranchTransfer',
+        ];
+
         $rolePermissionsMap = [
             SystemRole::SuperAdmin->value => $allPermissions,
-            SystemRole::HrPpn->value => [
+            SystemRole::HrPpn->value => array_merge([
                 'ViewAny:Branch', 'View:Branch', 'Create:Branch', 'Update:Branch',
                 'ViewAny:User', 'View:User', 'Create:User', 'Update:User', 'Delete:User',
                 'ViewAny:Setting', 'View:Setting', 'Create:Setting', 'Update:Setting', 'Delete:Setting',
                 'ViewAny:Activity', 'View:Activity',
                 'ViewAny:Role', 'View:Role',
-            ],
-            SystemRole::BranchAdmin->value => [
+                'Create:Grade', 'Update:Grade', 'Delete:Grade',
+                'Create:EmploymentType', 'Update:EmploymentType', 'Delete:EmploymentType',
+                'Approve:BranchTransfer',
+            ], $branchCrudPhase2),
+            SystemRole::BranchAdmin->value => array_merge([
                 'ViewAny:Branch', 'View:Branch', 'Update:Branch',
                 'ViewAny:User', 'View:User', 'Create:User', 'Update:User', 'Delete:User',
                 'ViewAny:Setting', 'View:Setting', 'Create:Setting', 'Update:Setting', 'Delete:Setting',
                 'ViewAny:Activity', 'View:Activity',
                 'ViewAny:Role', 'View:Role',
-            ],
-            SystemRole::PayrollOfficer->value => [
+            ], $branchCrudPhase2),
+            SystemRole::PayrollOfficer->value => array_merge([
                 'ViewAny:Branch', 'View:Branch',
                 'ViewAny:User', 'View:User',
                 'ViewAny:Setting', 'View:Setting',
-            ],
-            SystemRole::BranchApprover->value => [
+            ], $readOnlyPhase2),
+            SystemRole::BranchApprover->value => array_merge([
                 'ViewAny:Branch', 'View:Branch',
                 'ViewAny:User', 'View:User',
                 'ViewAny:Setting', 'View:Setting',
                 'ViewAny:Activity', 'View:Activity',
-            ],
+            ], $readOnlyPhase2),
             SystemRole::Supervisor->value => [
                 'ViewAny:User', 'View:User',
+                'ViewAny:Department', 'View:Department',
+                'ViewAny:Unit', 'View:Unit',
+                'ViewAny:Position', 'View:Position',
+                'ViewAny:Employee', 'View:Employee',
+                'ViewAny:Employment', 'View:Employment',
             ],
             SystemRole::Staff->value => [],
-            SystemRole::Auditor->value => [
+            SystemRole::Auditor->value => array_merge([
                 'ViewAny:Branch', 'View:Branch',
                 'ViewAny:User', 'View:User',
                 'ViewAny:Setting', 'View:Setting',
                 'ViewAny:Activity', 'View:Activity',
                 'ViewAny:Role', 'View:Role',
-            ],
+            ], $readOnlyPhase2),
         ];
 
         $branches = Branch::query()->get();

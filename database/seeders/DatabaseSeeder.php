@@ -15,6 +15,9 @@ class DatabaseSeeder extends Seeder
             RoleAndPermissionSeeder::class,
             UserSeeder::class,
             SettingSeeder::class,
+            EmploymentTypeSeeder::class,
+            OrganizationSeeder::class,
+            EmployeeSeeder::class,
         ]);
     }
 }

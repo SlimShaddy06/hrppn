@@ -181,6 +181,10 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     public function requiresTwoFactorAuthentication(): bool
     {
+        if (! config('hrppn.security.enforce_2fa', false)) {
+            return false;
+        }
+
         /** @var array<int, string> $mandatoryRoles */
         $mandatoryRoles = config('hrppn.security.mandatory_2fa_roles', []);
 

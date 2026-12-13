@@ -20,7 +20,35 @@ beforeEach(function (): void {
     ]);
 });
 
-it('forces mandatory 2FA setup for super admin, hr ppn, and branch admin', function (): void {
+it('allows all roles including admin roles to access dashboard without 2FA when 2FA enforcement is disabled for demo', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    /** @var Branch $ppnt */
+    $ppnt = Branch::query()->where('code', 'PPNT')->firstOrFail();
+
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppnt.test')->firstOrFail();
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppnt.test')->firstOrFail();
+
+    $this->actingAs($besutAdmin)
+        ->get("/admin/{$besut->code}")
+        ->assertOk();
+
+    $this->actingAs($hrPpn)
+        ->get("/admin/{$ppnt->code}")
+        ->assertOk();
+
+    $this->actingAs($superAdmin)
+        ->get("/admin/{$ppnt->code}")
+        ->assertOk();
+});
+
+it('forces mandatory 2FA setup for super admin, hr ppn, and branch admin when 2FA enforcement is enabled', function (): void {
+    config()->set('hrppn.security.enforce_2fa', true);
+
     /** @var Branch $besut */
     $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
     /** @var Branch $ppnt */

@@ -1,0 +1,386 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Employee\ApproveBranchTransferAction;
+use App\Actions\Employee\RequestBranchTransferAction;
+use App\Actions\Employee\TerminateEmploymentAction;
+use App\Actions\Employee\UpdateBasicSalaryAction;
+use App\Enums\DocumentCategory;
+use App\Enums\EmploymentStatus;
+use App\Enums\SalaryChangeReason;
+use App\Enums\ServiceEventType;
+use App\Enums\TerminationReason;
+use App\Enums\TransferStatus;
+use App\Exports\EmployeeTemplateExport;
+use App\Filament\Resources\Employments\Pages\ListEmployments;
+use App\Imports\EmployeesImport;
+use App\Models\Branch;
+use App\Models\Department;
+use App\Models\Employee;
+use App\Models\EmployeeDocument;
+use App\Models\Employment;
+use App\Models\EmploymentType;
+use App\Models\Position;
+use App\Models\SalaryHistory;
+use App\Models\ServiceEvent;
+use App\Models\User;
+use App\Support\BranchContext;
+use App\Support\MalaysianIcParser;
+use Database\Seeders\BranchSeeder;
+use Database\Seeders\EmploymentTypeSeeder;
+use Database\Seeders\OrganizationSeeder;
+use Database\Seeders\RoleAndPermissionSeeder;
+use Database\Seeders\SettingSeeder;
+use Database\Seeders\UserSeeder;
+use Filament\Facades\Filament;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Maatwebsite\Excel\Facades\Excel;
+use Spatie\Permission\PermissionRegistrar;
+
+beforeEach(function (): void {
+    $this->seed([
+        BranchSeeder::class,
+        RoleAndPermissionSeeder::class,
+        UserSeeder::class,
+        SettingSeeder::class,
+        EmploymentTypeSeeder::class,
+        OrganizationSeeder::class,
+    ]);
+});
+
+it('encrypts PDPA fields in database and enforces global IC uniqueness', function (): void {
+    /** @var Employee $employee */
+    $employee = Employee::query()->create([
+        'full_name' => 'Ali bin Abu',
+        'ic_no' => '880101-11-5111',
+        'income_tax_no' => 'SG99887766',
+        'bank_name' => 'Bank Islam',
+        'bank_account_no' => '13017020998877',
+    ]);
+
+    $raw = DB::table('employees')->where('id', $employee->getKey())->first();
+    expect($raw)->not->toBeNull();
+    expect($raw->ic_no)->not->toBe('880101-11-5111');
+    expect($raw->income_tax_no)->not->toBe('SG99887766');
+    expect($raw->bank_account_no)->not->toBe('13017020998877');
+    expect($raw->ic_no_hash)->toBe(MalaysianIcParser::hash('880101115111'));
+
+    expect($employee->fresh()->ic_no)->toBe('880101-11-5111');
+    expect($employee->fresh()->masked_ic)->toBe('XXXXXX-XX-5111');
+    expect($employee->fresh()->masked_bank_account)->toBe('••••••••••8877');
+
+    expect(fn () => Employee::query()->create([
+        'full_name' => 'Duplicate IC',
+        'ic_no' => '880101115111',
+    ]))->toThrow(QueryException::class);
+});
+
+it('operates completely without grades and tracks position vacancies', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $context = app(BranchContext::class);
+    $context->setBranch($besut);
+
+    /** @var Position $position */
+    $position = Position::query()->where('code', 'MGR')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    expect($position->grade_id)->toBeNull();
+    expect($position->approved_headcount)->toBe(1);
+    expect($position->vacancyCount())->toBe(1);
+
+    $employee = Employee::query()->create([
+        'full_name' => 'Pengurus Besut',
+        'ic_no' => '820410-11-5123',
+    ]);
+
+    Employment::query()->create([
+        'employee_id' => $employee->getKey(),
+        'staff_no' => 'PPK-BST-0001',
+        'position_id' => $position->getKey(),
+        'grade_id' => null,
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2026-01-01',
+        'current_basic_salary_sen' => 480000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    expect($position->filledHeadcount())->toBe(1);
+    expect($position->vacancyCount())->toBe(0);
+});
+
+it('strictly isolates staff records, organization units, and private document signed URLs across branches', function (): void {
+    Storage::fake('private');
+
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    /** @var Branch $kemaman */
+    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var User $kemamanAdmin */
+    $kemamanAdmin = User::query()->where('email', 'admin.kmn@ppnt.test')->firstOrFail();
+    $kemamanAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    $context = app(BranchContext::class);
+
+    $context->setBranch($besut);
+    $empBst = Employee::query()->create(['full_name' => 'Staf Besut Satu', 'ic_no' => '910101-11-5001']);
+    $employmentBst = Employment::query()->create([
+        'employee_id' => $empBst->getKey(),
+        'staff_no' => 'PPK-BST-0001',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2026-01-01',
+        'current_basic_salary_sen' => 250000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $context->setBranch($kemaman);
+    $empKmn = Employee::query()->create(['full_name' => 'Staf Kemaman Satu', 'ic_no' => '920202-11-5002']);
+    $employmentKmn = Employment::query()->create([
+        'employee_id' => $empKmn->getKey(),
+        'staff_no' => 'PPK-KMN-0001',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2026-01-01',
+        'current_basic_salary_sen' => 270000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    Storage::disk('private')->put('employee-documents/kmn-ic.pdf', 'dummy-pdf-bytes');
+    $docKmn = EmployeeDocument::query()->create([
+        'employee_id' => $empKmn->getKey(),
+        'category' => DocumentCategory::IcCopy,
+        'title' => 'Salinan KP Kemaman',
+        'disk' => 'private',
+        'file_path' => 'employee-documents/kmn-ic.pdf',
+        'original_filename' => 'kmn-ic.pdf',
+        'file_size' => 15,
+    ]);
+    $context->clear();
+
+    // Livewire table isolation
+    $this->actingAs($besutAdmin);
+    Filament::setTenant($besut);
+    $context->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    Livewire::test(ListEmployments::class)
+        ->assertCanSeeTableRecords([$employmentBst])
+        ->assertCanNotSeeTableRecords([$employmentKmn]);
+
+    // HTTP cross-tenant access blocked
+    $this->actingAs($besutAdmin)
+        ->get("/admin/{$besut->code}/employments")
+        ->assertOk();
+
+    $this->actingAs($besutAdmin)
+        ->get("/admin/{$kemaman->code}/employments")
+        ->assertNotFound();
+
+    // Private document signed URL isolation
+    $signedUrl = $docKmn->getSignedDownloadUrl();
+    $unsignedUrl = route('employee-documents.download', ['document' => $docKmn->getKey()]);
+
+    $this->actingAs($kemamanAdmin)->get($unsignedUrl)->assertForbidden();
+    $this->actingAs($besutAdmin)->get($signedUrl)->assertForbidden();
+    $this->actingAs($kemamanAdmin)->get($signedUrl)->assertOk();
+});
+
+it('tracks salary history and service events via UpdateBasicSalaryAction', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+    $employee = Employee::query()->create(['full_name' => 'Gaji Staf', 'ic_no' => '930303-11-5003']);
+    $employment = Employment::query()->create([
+        'employee_id' => $employee->getKey(),
+        'staff_no' => 'PPK-BST-0010',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2025-01-01',
+        'current_basic_salary_sen' => 220000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    app(UpdateBasicSalaryAction::class)->execute(
+        employment: $employment,
+        newAmountSen: 245000,
+        effectiveDate: now(),
+        reason: SalaryChangeReason::AnnualIncrement,
+        notes: 'Kenaikan tahunan 2026',
+    );
+
+    expect($employment->fresh()->current_basic_salary_sen)->toBe(245000);
+    expect(SalaryHistory::query()->where('employment_id', $employment->getKey())->count())->toBe(1);
+    expect(
+        ServiceEvent::query()
+            ->where('employment_id', $employment->getKey())
+            ->where('event_type', ServiceEventType::AnnualIncrement->value)
+            ->exists()
+    )->toBeTrue();
+});
+
+it('executes full branch transfer workflow from branch request to HR PPN approval and archiving', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    /** @var Branch $kemaman */
+    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppnt.test')->firstOrFail();
+
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+    $employee = Employee::query()->create(['full_name' => 'Staf Bertukar', 'ic_no' => '940404-11-5004']);
+    $fromEmployment = Employment::query()->create([
+        'employee_id' => $employee->getKey(),
+        'staff_no' => 'PPK-BST-0020',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 300000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $transfer = app(RequestBranchTransferAction::class)->execute(
+        fromEmployment: $fromEmployment,
+        toBranch: $kemaman,
+        effectiveDate: now(),
+        requestedBy: $besutAdmin,
+        reason: 'Keperluan operasi di Kemaman',
+    );
+
+    expect($transfer->status)->toBe(TransferStatus::Pending);
+
+    // Branch admin cannot approve transfer
+    expect(fn () => app(ApproveBranchTransferAction::class)->approve($transfer, $besutAdmin))
+        ->toThrow(LogicException::class);
+
+    // HR PPN approves transfer
+    $approved = app(ApproveBranchTransferAction::class)->approve($transfer, $hrPpn, 'Diluluskan HR PPN');
+
+    expect($approved->status)->toBe(TransferStatus::Approved);
+    expect($fromEmployment->fresh()->status)->toBe(EmploymentStatus::Transferred);
+    expect($fromEmployment->fresh()->is_archived)->toBeTrue();
+    expect($besutAdmin->can('update', $fromEmployment->fresh()))->toBeFalse();
+
+    // Archived employment cannot change salary
+    expect(fn () => app(UpdateBasicSalaryAction::class)->execute(
+        employment: $fromEmployment->fresh(),
+        newAmountSen: 350000,
+        effectiveDate: now(),
+        reason: SalaryChangeReason::Adjustment,
+    ))->toThrow(LogicException::class);
+
+    app(BranchContext::class)->clear();
+    $newEmployment = $approved->toEmployment;
+    expect($newEmployment)->not->toBeNull();
+    expect($newEmployment?->branch_id)->toBe($kemaman->getKey());
+    expect($newEmployment?->staff_no)->toStartWith('PPK-KMN-');
+    expect($newEmployment?->current_basic_salary_sen)->toBe(300000);
+    expect($newEmployment?->is_archived)->toBeFalse();
+});
+
+it('terminates employment with offboarding checklist and termination service event', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+    $employee = Employee::query()->create(['full_name' => 'Staf Tamat', 'ic_no' => '800505-11-5005']);
+    $employment = Employment::query()->create([
+        'employee_id' => $employee->getKey(),
+        'staff_no' => 'PPK-BST-0030',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2020-01-01',
+        'current_basic_salary_sen' => 350000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $terminated = app(TerminateEmploymentAction::class)->execute(
+        employment: $employment,
+        terminatedAt: now(),
+        reason: TerminationReason::Resigned,
+        notes: 'Notis 1 bulan dipenuhi',
+        offboardingChecklist: ['assets_returned' => true, 'clearance_signed' => true],
+    );
+
+    expect($terminated->status)->toBe(EmploymentStatus::Terminated);
+    expect($terminated->termination_reason)->toBe(TerminationReason::Resigned);
+    expect($terminated->offboarding_checklist)->toBe(['assets_returned' => true, 'clearance_signed' => true]);
+    expect(
+        ServiceEvent::query()
+            ->where('employment_id', $employment->getKey())
+            ->where('event_type', ServiceEventType::Termination->value)
+            ->exists()
+    )->toBeTrue();
+});
+
+it('exports Excel template and imports valid staff rows while collecting validation errors', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    app(BranchContext::class)->setBranch($besut);
+
+    /** @var Department $dept */
+    $dept = Department::query()->where('code', 'ADM')->firstOrFail();
+
+    $binary = Excel::raw(new EmployeeTemplateExport, Maatwebsite\Excel\Excel::XLSX);
+    expect(strlen($binary))->toBeGreaterThan(100);
+
+    $import = new EmployeesImport($besut);
+    $rows = new Collection([
+        new Collection([
+            'full_name' => 'Import Sah',
+            'ic_no' => '950615-11-5123',
+            'passport_no' => '',
+            'staff_no' => '',
+            'employment_type_code' => 'PERMANENT',
+            'department_code' => $dept->code,
+            'position_code' => 'CLK',
+            'joined_at' => '2026-02-01',
+            'basic_salary_rm' => '2400.00',
+            'phone' => '012-3456789',
+            'personal_email' => 'import@ppnt.test',
+            'marital_status' => 'single',
+        ]),
+        new Collection([
+            'full_name' => 'Import Ralat IC',
+            'ic_no' => '999999-11-5123',
+            'passport_no' => '',
+            'staff_no' => '',
+            'employment_type_code' => 'PERMANENT',
+            'joined_at' => '2026-02-01',
+            'basic_salary_rm' => '2400.00',
+        ]),
+    ]);
+
+    $import->collection($rows);
+
+    expect($import->importedCount)->toBe(1);
+    expect($import->rowErrors)->toHaveCount(1);
+
+    $importedEmployment = Employment::query()
+        ->whereHas('employee', fn ($q) => $q->where('ic_no_hash', MalaysianIcParser::hash('950615115123')))
+        ->first();
+
+    expect($importedEmployment)->not->toBeNull();
+    expect($importedEmployment?->current_basic_salary_sen)->toBe(240000);
+    expect($importedEmployment?->department_id)->toBe($dept->getKey());
+});

@@ -1,0 +1,415 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Resources\Employments;
+
+use App\Enums\EmploymentStatus;
+use App\Enums\Gender;
+use App\Enums\MaritalStatus;
+use App\Enums\PcbCategory;
+use App\Enums\SystemRole;
+use App\Filament\Resources\Employments\Pages\CreateEmployment;
+use App\Filament\Resources\Employments\Pages\EditEmployment;
+use App\Filament\Resources\Employments\Pages\ListEmployments;
+use App\Filament\Resources\Employments\Pages\ViewEmployment;
+use App\Filament\Resources\Employments\RelationManagers\ChildrenRelationManager;
+use App\Filament\Resources\Employments\RelationManagers\DocumentsRelationManager;
+use App\Filament\Resources\Employments\RelationManagers\EducationsRelationManager;
+use App\Filament\Resources\Employments\RelationManagers\EmergencyContactsRelationManager;
+use App\Filament\Resources\Employments\RelationManagers\ExperiencesRelationManager;
+use App\Filament\Resources\Employments\RelationManagers\SalaryHistoriesRelationManager;
+use App\Filament\Resources\Employments\RelationManagers\ServiceEventsRelationManager;
+use App\Filament\Resources\Employments\RelationManagers\SpousesRelationManager;
+use App\Models\Employment;
+use App\Models\User;
+use App\Support\BranchContext;
+use App\Support\MalaysianIcParser;
+use App\Support\MoneyHelper;
+use BackedEnum;
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rules\Unique;
+
+class EmploymentResource extends Resource
+{
+    protected static ?string $model = Employment::class;
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-user-group';
+
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $recordTitleAttribute = 'staff_no';
+
+    public static function getModelLabel(): string
+    {
+        return __('hrppn.resources.employment.label');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('hrppn.resources.employment.plural');
+    }
+
+    public static function getNavigationGroup(): ?string
+    {
+        return __('hrppn.nav.groups.hr');
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Tabs::make('staff_tabs')
+                    ->columnSpanFull()
+                    ->tabs([
+                        Tab::make(__('hrppn.resources.employment.tabs.personal'))
+                            ->columns(2)
+                            ->schema([
+                                TextInput::make('employee_data.full_name')
+                                    ->label(__('hrppn.resources.employment.fields.full_name'))
+                                    ->required()
+                                    ->maxLength(255)
+                                    ->columnSpanFull(),
+
+                                TextInput::make('employee_data.ic_no')
+                                    ->label(__('hrppn.resources.employment.fields.ic_no'))
+                                    ->placeholder('900512-11-5123')
+                                    ->live(onBlur: true)
+                                    ->afterStateUpdated(function (?string $state, Set $set): void {
+                                        if ($state === null || $state === '') {
+                                            return;
+                                        }
+
+                                        $dob = MalaysianIcParser::extractDateOfBirth($state);
+                                        if ($dob !== null) {
+                                            $set('employee_data.date_of_birth', $dob->toDateString());
+                                            $set('retirement_date', MalaysianIcParser::calculateRetirementDate($dob)->toDateString());
+                                        }
+
+                                        $gender = MalaysianIcParser::extractGender($state);
+                                        if ($gender !== null) {
+                                            $set('employee_data.gender', $gender->value);
+                                        }
+                                    }),
+
+                                TextInput::make('employee_data.passport_no')
+                                    ->label(__('hrppn.resources.employment.fields.passport_no'))
+                                    ->maxLength(60),
+
+                                DatePicker::make('employee_data.date_of_birth')
+                                    ->label(__('hrppn.resources.employment.fields.date_of_birth'))
+                                    ->displayFormat('d/m/Y'),
+
+                                Select::make('employee_data.gender')
+                                    ->label(__('hrppn.resources.employment.fields.gender'))
+                                    ->options(Gender::options()),
+
+                                TextInput::make('employee_data.race')
+                                    ->label(__('hrppn.resources.employment.fields.race'))
+                                    ->maxLength(50),
+
+                                TextInput::make('employee_data.religion')
+                                    ->label(__('hrppn.resources.employment.fields.religion'))
+                                    ->maxLength(50),
+
+                                Select::make('employee_data.marital_status')
+                                    ->label(__('hrppn.resources.employment.fields.marital_status'))
+                                    ->options(MaritalStatus::options()),
+
+                                TextInput::make('employee_data.nationality')
+                                    ->label(__('hrppn.resources.employment.fields.nationality'))
+                                    ->default('Malaysia')
+                                    ->maxLength(60),
+
+                                TextInput::make('employee_data.phone')
+                                    ->label(__('hrppn.resources.employment.fields.phone'))
+                                    ->tel()
+                                    ->maxLength(50),
+
+                                TextInput::make('employee_data.personal_email')
+                                    ->label(__('hrppn.resources.employment.fields.personal_email'))
+                                    ->email()
+                                    ->maxLength(255),
+
+                                Textarea::make('employee_data.permanent_address')
+                                    ->label(__('hrppn.resources.employment.fields.permanent_address'))
+                                    ->rows(2),
+
+                                Textarea::make('employee_data.correspondence_address')
+                                    ->label(__('hrppn.resources.employment.fields.correspondence_address'))
+                                    ->rows(2),
+                            ]),
+
+                        Tab::make(__('hrppn.resources.employment.tabs.service'))
+                            ->columns(2)
+                            ->schema([
+                                TextInput::make('staff_no')
+                                    ->label(__('hrppn.resources.employment.fields.staff_no'))
+                                    ->maxLength(40)
+                                    ->unique(
+                                        ignoreRecord: true,
+                                        modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('branch_id', app(BranchContext::class)->id()),
+                                    )
+                                    ->helperText('Auto-jana jika dibiarkan kosong'),
+
+                                Select::make('employment_type_id')
+                                    ->label(__('hrppn.resources.employment.fields.employment_type'))
+                                    ->relationship('employmentType', 'name_ms')
+                                    ->searchable()
+                                    ->preload()
+                                    ->required(),
+
+                                Select::make('department_id')
+                                    ->label(__('hrppn.resources.employment.fields.department'))
+                                    ->relationship('department', 'name_ms')
+                                    ->searchable()
+                                    ->preload()
+                                    ->live(),
+
+                                Select::make('unit_id')
+                                    ->label(__('hrppn.resources.employment.fields.unit'))
+                                    ->relationship(
+                                        name: 'unit',
+                                        titleAttribute: 'name_ms',
+                                        modifyQueryUsing: fn (Builder $query, Get $get): Builder => filled($get('department_id'))
+                                            ? $query->where('department_id', $get('department_id'))
+                                            : $query,
+                                    )
+                                    ->searchable()
+                                    ->preload(),
+
+                                Select::make('position_id')
+                                    ->label(__('hrppn.resources.employment.fields.position'))
+                                    ->relationship('position', 'name_ms')
+                                    ->searchable()
+                                    ->preload(),
+
+                                Select::make('grade_id')
+                                    ->label(__('hrppn.resources.employment.fields.grade'))
+                                    ->relationship('grade', 'code')
+                                    ->searchable()
+                                    ->preload(),
+
+                                Select::make('supervisor_employment_id')
+                                    ->label(__('hrppn.resources.employment.fields.supervisor'))
+                                    ->relationship('supervisor', 'staff_no')
+                                    ->searchable()
+                                    ->preload(),
+
+                                Select::make('status')
+                                    ->label(__('hrppn.resources.employment.fields.status'))
+                                    ->options(EmploymentStatus::options())
+                                    ->default(EmploymentStatus::Active->value)
+                                    ->required(),
+
+                                DatePicker::make('joined_at')
+                                    ->label(__('hrppn.resources.employment.fields.joined_at'))
+                                    ->displayFormat('d/m/Y')
+                                    ->default(now())
+                                    ->required(),
+
+                                DatePicker::make('probation_ends_at')
+                                    ->label(__('hrppn.resources.employment.fields.probation_ends_at'))
+                                    ->displayFormat('d/m/Y'),
+
+                                DatePicker::make('confirmed_at')
+                                    ->label(__('hrppn.resources.employment.fields.confirmed_at'))
+                                    ->displayFormat('d/m/Y'),
+
+                                DatePicker::make('contract_ends_at')
+                                    ->label(__('hrppn.resources.employment.fields.contract_ends_at'))
+                                    ->displayFormat('d/m/Y'),
+
+                                DatePicker::make('retirement_date')
+                                    ->label(__('hrppn.resources.employment.fields.retirement_date'))
+                                    ->displayFormat('d/m/Y'),
+
+                                TextInput::make('current_basic_salary_rm')
+                                    ->label(__('hrppn.resources.employment.fields.current_basic_salary_rm'))
+                                    ->numeric()
+                                    ->prefix('RM')
+                                    ->minValue(0)
+                                    ->required()
+                                    ->disabledOn('edit'),
+                            ]),
+
+                        Tab::make(__('hrppn.resources.employment.tabs.statutory_bank'))
+                            ->columns(2)
+                            ->schema([
+                                TextInput::make('employee_data.epf_no')
+                                    ->label(__('hrppn.resources.employment.fields.epf_no'))
+                                    ->maxLength(50),
+
+                                TextInput::make('employee_data.socso_no')
+                                    ->label(__('hrppn.resources.employment.fields.socso_no'))
+                                    ->maxLength(50),
+
+                                TextInput::make('employee_data.income_tax_no')
+                                    ->label(__('hrppn.resources.employment.fields.income_tax_no'))
+                                    ->maxLength(60),
+
+                                Select::make('employee_data.pcb_category')
+                                    ->label(__('hrppn.resources.employment.fields.pcb_category'))
+                                    ->options(PcbCategory::options()),
+
+                                TextInput::make('employee_data.epf_employee_rate')
+                                    ->label(__('hrppn.resources.employment.fields.epf_employee_rate'))
+                                    ->numeric()
+                                    ->suffix('%')
+                                    ->minValue(0)
+                                    ->maxValue(100),
+
+                                Toggle::make('employee_data.has_zakat')
+                                    ->label(__('hrppn.resources.employment.fields.has_zakat'))
+                                    ->default(false),
+
+                                TextInput::make('employee_data.zakat_amount_rm')
+                                    ->label(__('hrppn.resources.employment.fields.zakat_amount_rm'))
+                                    ->numeric()
+                                    ->prefix('RM')
+                                    ->minValue(0)
+                                    ->default('0.00'),
+
+                                TextInput::make('employee_data.bank_name')
+                                    ->label(__('hrppn.resources.employment.fields.bank_name'))
+                                    ->maxLength(100),
+
+                                TextInput::make('employee_data.bank_account_no')
+                                    ->label(__('hrppn.resources.employment.fields.bank_account_no'))
+                                    ->maxLength(60),
+                            ]),
+                    ]),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->defaultSort('staff_no')
+            ->columns([
+                TextColumn::make('staff_no')
+                    ->label(__('hrppn.resources.employment.fields.staff_no'))
+                    ->badge()
+                    ->color('primary')
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('employee.full_name')
+                    ->label(__('hrppn.resources.employment.fields.full_name'))
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('ic_display')
+                    ->label(__('hrppn.resources.employment.fields.masked_ic'))
+                    ->state(fn (Employment $record): string => self::canViewUnmaskedSensitiveData()
+                        ? ($record->employee->ic_no ?? '-')
+                        : $record->employee->masked_ic),
+
+                TextColumn::make('department.name_ms')
+                    ->label(__('hrppn.resources.employment.fields.department'))
+                    ->placeholder('-')
+                    ->sortable(),
+
+                TextColumn::make('position.name_ms')
+                    ->label(__('hrppn.resources.employment.fields.position'))
+                    ->placeholder('-'),
+
+                TextColumn::make('employmentType.name_ms')
+                    ->label(__('hrppn.resources.employment.fields.employment_type'))
+                    ->badge()
+                    ->color('gray'),
+
+                TextColumn::make('current_basic_salary_sen')
+                    ->label(__('hrppn.resources.employment.fields.current_basic_salary_rm'))
+                    ->formatStateUsing(fn (int $state): string => MoneyHelper::formatCents($state))
+                    ->sortable(),
+
+                TextColumn::make('status')
+                    ->label(__('hrppn.resources.employment.fields.status'))
+                    ->badge()
+                    ->color(fn (EmploymentStatus $state): string => $state->color()),
+
+                IconColumn::make('is_archived')
+                    ->label(__('hrppn.resources.employment.fields.is_archived'))
+                    ->boolean()
+                    ->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->filters([
+                SelectFilter::make('status')
+                    ->label(__('hrppn.resources.employment.fields.status'))
+                    ->options(EmploymentStatus::options()),
+                SelectFilter::make('department_id')
+                    ->label(__('hrppn.resources.employment.fields.department'))
+                    ->relationship('department', 'name_ms'),
+                SelectFilter::make('employment_type_id')
+                    ->label(__('hrppn.resources.employment.fields.employment_type'))
+                    ->relationship('employmentType', 'name_ms'),
+                TernaryFilter::make('is_archived')
+                    ->label(__('hrppn.resources.employment.fields.is_archived'))
+                    ->default(false),
+            ])
+            ->recordActions([
+                ViewAction::make(),
+                EditAction::make()
+                    ->visible(fn (Employment $record): bool => ! $record->is_archived),
+            ]);
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            ServiceEventsRelationManager::class,
+            SalaryHistoriesRelationManager::class,
+            DocumentsRelationManager::class,
+            SpousesRelationManager::class,
+            ChildrenRelationManager::class,
+            EmergencyContactsRelationManager::class,
+            EducationsRelationManager::class,
+            ExperiencesRelationManager::class,
+        ];
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListEmployments::route('/'),
+            'create' => CreateEmployment::route('/create'),
+            'view' => ViewEmployment::route('/{record}'),
+            'edit' => EditEmployment::route('/{record}/edit'),
+        ];
+    }
+
+    public static function canViewUnmaskedSensitiveData(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        if ($user === null) {
+            return false;
+        }
+
+        return $user->isStateWideUser() || $user->hasRole([
+            SystemRole::BranchAdmin->value,
+            SystemRole::PayrollOfficer->value,
+        ]);
+    }
+}

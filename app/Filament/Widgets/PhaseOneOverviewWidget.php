@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Filament\Widgets;
 
 use App\Enums\DayOfWeek;
+use App\Enums\EmploymentStatus;
 use App\Models\Activity;
 use App\Models\Branch;
+use App\Models\Employment;
 use App\Models\Setting;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -32,6 +34,10 @@ class PhaseOneOverviewWidget extends StatsOverviewWidget
             ->implode(', ');
 
         $branchUsersCount = $branch !== null ? $branch->users()->count() : 0;
+        $activeStaffCount = Employment::query()
+            ->where('is_archived', false)
+            ->where('status', EmploymentStatus::Active->value)
+            ->count();
         $branchSettingsCount = Setting::query()->count();
         $branchAuditsCount = Activity::query()->count();
         $totalActiveBranches = Branch::query()->where('is_active', true)->count();
@@ -47,10 +53,10 @@ class PhaseOneOverviewWidget extends StatsOverviewWidget
                 ->color('primary'),
 
             Stat::make(
-                __('hrppn.widgets.overview.branch_users'),
-                (string) $branchUsersCount,
+                __('hrppn.widgets.overview.active_staff'),
+                (string) $activeStaffCount,
             )
-                ->description(__('hrppn.widgets.overview.total_active_branches', ['count' => $totalActiveBranches]))
+                ->description(__('hrppn.widgets.overview.branch_users').': '.$branchUsersCount)
                 ->color('success'),
 
             Stat::make(
