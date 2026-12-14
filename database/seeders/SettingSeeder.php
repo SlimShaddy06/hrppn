@@ -28,11 +28,72 @@ class SettingSeeder extends Seeder
         $service->set(
             group: 'general',
             key: 'organization_name',
-            value: 'Pertubuhan Peladang Negeri Terengganu (PPNT)',
+            value: 'Pertubuhan Peladang Negeri Terengganu (PPN)',
             branchId: null,
             type: 'string',
             descriptionMs: 'Nama rasmi organisasi induk.',
             descriptionEn: 'Official parent organization name.',
+        );
+
+        // Payroll defaults (global, overridable per branch)
+        $service->set(
+            group: 'payroll',
+            key: 'minimum_wage_sen',
+            value: 170000,
+            branchId: null,
+            type: 'integer',
+            descriptionMs: 'Kadar gaji minimum semasa dalam sen (RM 1,700.00 = 170000).',
+            descriptionEn: 'Current statutory minimum wage in sen (RM 1,700.00 = 170000).',
+        );
+
+        $service->set(
+            group: 'payroll',
+            key: 'prorate_method',
+            value: 'calendar_days',
+            branchId: null,
+            type: 'string',
+            descriptionMs: 'Kaedah pro-rata gaji (calendar_days / working_days / fixed_26).',
+            descriptionEn: 'Salary prorate calculation method (calendar_days / working_days / fixed_26).',
+        );
+
+        $service->set(
+            group: 'payroll',
+            key: 'ot_salary_cap_sen',
+            value: 400000,
+            branchId: null,
+            type: 'integer',
+            descriptionMs: 'Had gaji pokok kelayakan OT Akta Kerja 1955 dalam sen (0 = tiada had).',
+            descriptionEn: 'Basic salary cap for Employment Act 1955 OT eligibility in sen (0 = no cap).',
+        );
+
+        $service->set(
+            group: 'payroll',
+            key: 'ot_rate_normal',
+            value: '1.5',
+            branchId: null,
+            type: 'float',
+            descriptionMs: 'Pengganda kadar OT hari bekerja biasa.',
+            descriptionEn: 'Normal working day OT multiplier.',
+        );
+
+        $service->set(
+            group: 'payroll',
+            key: 'ot_rate_rest_day',
+            value: '2.0',
+            branchId: null,
+            type: 'float',
+            descriptionMs: 'Pengganda kadar OT hari rehat mingguan.',
+            descriptionEn: 'Weekly rest day OT multiplier.',
+        );
+
+        $service->set(
+            group: 'payroll',
+            key: 'ot_rate_public_holiday',
+            value: '3.0',
+            branchId: null,
+            type: 'float',
+            descriptionMs: 'Pengganda kadar OT cuti umum.',
+            descriptionEn: 'Public holiday OT multiplier.',
         );
 
         // Branch-level starter settings

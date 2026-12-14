@@ -1,0 +1,274 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Resources\OvertimeRequests;
+
+use App\Enums\EmploymentStatus;
+use App\Enums\OvertimeDayType;
+use App\Enums\OvertimeStatus;
+use App\Enums\SystemRole;
+use App\Filament\Resources\OvertimeRequests\Pages\CreateOvertimeRequest;
+use App\Filament\Resources\OvertimeRequests\Pages\ListOvertimeRequests;
+use App\Models\Employment;
+use App\Models\OvertimeRequest;
+use App\Models\User;
+use App\Services\Payroll\OvertimeCalculator;
+use App\Support\BranchContext;
+use App\Support\MoneyHelper;
+use BackedEnum;
+use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
+
+class OvertimeRequestResource extends Resource
+{
+    protected static ?string $model = OvertimeRequest::class;
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clock';
+
+    protected static ?int $navigationSort = 18;
+
+    public static function getModelLabel(): string
+    {
+        return __('hrppn.resources.overtime_request.label');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('hrppn.resources.overtime_request.plural');
+    }
+
+    public static function getNavigationGroup(): ?string
+    {
+        return __('hrppn.nav.groups.payroll');
+    }
+
+    public static function canViewAny(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return parent::canViewAny()
+            && $user !== null
+            && ($user->isSuperAdmin() || $user->hasRole([SystemRole::HrPpn->value, SystemRole::BranchAdmin->value]));
+    }
+
+    /**
+     * @return Builder<Model>
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with(['employment', 'employee', 'reviewer']);
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make(__('hrppn.resources.overtime_request.label'))
+                    ->columns(2)
+                    ->schema([
+                        Select::make('employment_id')
+                            ->label(__('hrppn.resources.overtime_request.fields.employee'))
+                            ->relationship(
+                                'employment',
+                                'staff_no',
+                                modifyQueryUsing: fn (Builder $query): Builder => $query
+                                    ->with('employee')
+                                    ->where('is_archived', false)
+                                    ->where('status', EmploymentStatus::Active->value),
+                            )
+                            ->getOptionLabelFromRecordUsing(fn (Employment $record): string => "{$record->staff_no} — {$record->employee->full_name}")
+                            ->required()
+                            ->searchable()
+                            ->preload()
+                            ->live(),
+
+                        DatePicker::make('work_date')
+                            ->label(__('hrppn.resources.overtime_request.fields.work_date'))
+                            ->required()
+                            ->default(now()->toDateString())
+                            ->live()
+                            ->afterStateUpdated(function (?string $state, Set $set): void {
+                                if ($state === null || $state === '') {
+                                    return;
+                                }
+                                $branch = app(BranchContext::class)->branch();
+                                if ($branch === null) {
+                                    return;
+                                }
+                                $detected = app(OvertimeCalculator::class)->detectDayType($branch, CarbonImmutable::parse($state));
+                                $set('day_type', $detected->value);
+                            }),
+
+                        Select::make('day_type')
+                            ->label(__('hrppn.resources.overtime_request.fields.day_type'))
+                            ->options(OvertimeDayType::options())
+                            ->default(OvertimeDayType::Normal->value)
+                            ->required()
+                            ->live(),
+
+                        TextInput::make('hours')
+                            ->label(__('hrppn.resources.overtime_request.fields.hours'))
+                            ->numeric()
+                            ->minValue(0.5)
+                            ->maxValue(24)
+                            ->step(0.5)
+                            ->required()
+                            ->live()
+                            ->helperText(function (Get $get): string {
+                                $empId = $get('employment_id');
+                                $dayType = OvertimeDayType::tryFrom((string) $get('day_type'));
+                                $hours = (float) ($get('hours') ?? 0);
+                                if (! $empId || $dayType === null || $hours <= 0) {
+                                    return '';
+                                }
+                                /** @var Employment|null $employment */
+                                $employment = Employment::query()->find((int) $empId);
+                                if ($employment === null) {
+                                    return '';
+                                }
+
+                                $calc = app(OvertimeCalculator::class);
+                                $estimate = $calc->calculate($employment, $dayType, $hours);
+                                $eligibleText = $calc->isEligible($employment)
+                                    ? ''
+                                    : ' ('.__('hrppn.resources.overtime_request.messages.exceeds_salary_cap').')';
+
+                                return __('hrppn.resources.overtime_request.fields.estimated_pay').': '.MoneyHelper::formatCents($estimate['amount_sen']).$eligibleText;
+                            }),
+
+                        Textarea::make('reason')
+                            ->label(__('hrppn.resources.overtime_request.fields.reason'))
+                            ->required()
+                            ->rows(2)
+                            ->columnSpanFull(),
+                    ]),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->defaultSort('work_date', 'desc')
+            ->columns([
+                TextColumn::make('employment.staff_no')
+                    ->label(__('hrppn.resources.overtime_request.fields.staff_no'))
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('employee.full_name')
+                    ->label(__('hrppn.resources.overtime_request.fields.employee'))
+                    ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('work_date')
+                    ->label(__('hrppn.resources.overtime_request.fields.work_date'))
+                    ->date(config('hrppn.formatting.date', 'd/m/Y'))
+                    ->sortable(),
+
+                TextColumn::make('day_type')
+                    ->label(__('hrppn.resources.overtime_request.fields.day_type'))
+                    ->badge()
+                    ->color(fn (OvertimeDayType $state): string => $state->getColor()),
+
+                TextColumn::make('hours')
+                    ->label(__('hrppn.resources.overtime_request.fields.hours'))
+                    ->numeric(2),
+
+                TextColumn::make('calculated_amount_sen')
+                    ->label(__('hrppn.resources.overtime_request.fields.amount'))
+                    ->formatStateUsing(fn (int $state): string => MoneyHelper::formatCents($state))
+                    ->badge()
+                    ->color('primary'),
+
+                TextColumn::make('status')
+                    ->label(__('hrppn.resources.overtime_request.fields.status'))
+                    ->badge()
+                    ->color(fn (OvertimeStatus $state): string => $state->getColor()),
+            ])
+            ->filters([
+                SelectFilter::make('status')
+                    ->label(__('hrppn.resources.overtime_request.fields.status'))
+                    ->options(OvertimeStatus::options()),
+            ])
+            ->recordActions([
+                Action::make('approve')
+                    ->label(__('hrppn.resources.overtime_request.actions.approve'))
+                    ->icon('heroicon-o-check-circle')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->visible(fn (OvertimeRequest $record): bool => Gate::allows('approve', $record))
+                    ->action(function (OvertimeRequest $record): void {
+                        /** @var User $actor */
+                        $actor = Auth::user();
+                        $record->update([
+                            'status' => OvertimeStatus::Approved,
+                            'reviewed_by' => $actor->getKey(),
+                            'reviewed_at' => now(),
+                        ]);
+
+                        Notification::make()
+                            ->title(__('hrppn.resources.overtime_request.actions.approved_notice'))
+                            ->success()
+                            ->send();
+                    }),
+
+                Action::make('reject')
+                    ->label(__('hrppn.resources.overtime_request.actions.reject'))
+                    ->icon('heroicon-o-x-circle')
+                    ->color('danger')
+                    ->visible(fn (OvertimeRequest $record): bool => Gate::allows('approve', $record))
+                    ->schema([
+                        Textarea::make('decision_notes')
+                            ->label(__('hrppn.resources.overtime_request.fields.decision_notes'))
+                            ->required()
+                            ->rows(2),
+                    ])
+                    ->action(function (OvertimeRequest $record, array $data): void {
+                        /** @var User $actor */
+                        $actor = Auth::user();
+                        $record->update([
+                            'status' => OvertimeStatus::Rejected,
+                            'reviewed_by' => $actor->getKey(),
+                            'reviewed_at' => now(),
+                            'decision_notes' => (string) $data['decision_notes'],
+                        ]);
+
+                        Notification::make()
+                            ->title(__('hrppn.resources.overtime_request.actions.rejected_notice'))
+                            ->warning()
+                            ->send();
+                    }),
+
+                DeleteAction::make()
+                    ->visible(fn (OvertimeRequest $record): bool => Gate::allows('delete', $record)),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListOvertimeRequests::route('/'),
+            'create' => CreateOvertimeRequest::route('/create'),
+        ];
+    }
+}

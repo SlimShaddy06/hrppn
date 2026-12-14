@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Enums\BranchType;
-use App\Enums\SystemRole;
 use App\Models\Branch;
 use App\Models\User;
 use App\Support\BranchContext;
@@ -56,8 +55,8 @@ class SetBranchContext
             return $tenant->getKey();
         }
 
-        // State-wide HR PPN users keep their PPNT permissions when inspecting other branches.
-        if ($user->hasAnyBranchRole([SystemRole::HrPpn->value])) {
+        // System Admin retains root PPN team permissions when inspecting any branch.
+        if ($user->isSuperAdmin()) {
             $ppnBranchId = Branch::query()
                 ->where('type', BranchType::PPN)
                 ->value('id');

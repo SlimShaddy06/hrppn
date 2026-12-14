@@ -36,6 +36,9 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property TerengganuDistrict|null $district
  * @property string $state_code
  * @property array<int, string> $weekend_days
+ * @property float|null $latitude
+ * @property float|null $longitude
+ * @property int $geofence_radius_meters
  * @property bool $is_active
  */
 class Branch extends Model implements HasAvatar, HasCurrentTenantLabel, HasName
@@ -61,6 +64,9 @@ class Branch extends Model implements HasAvatar, HasCurrentTenantLabel, HasName
         'district',
         'state_code',
         'weekend_days',
+        'latitude',
+        'longitude',
+        'geofence_radius_meters',
         'is_active',
         'created_by',
         'updated_by',
@@ -75,6 +81,9 @@ class Branch extends Model implements HasAvatar, HasCurrentTenantLabel, HasName
             'type' => BranchType::class,
             'district' => TerengganuDistrict::class,
             'weekend_days' => 'array',
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'geofence_radius_meters' => 'integer',
             'is_active' => 'boolean',
         ];
     }

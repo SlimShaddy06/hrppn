@@ -7,6 +7,7 @@ namespace App\Filament\Resources\Employments\Pages;
 use App\Filament\Resources\Employments\EmploymentResource;
 use App\Models\Employment;
 use App\Support\MoneyHelper;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
 
@@ -17,6 +18,25 @@ class ViewEmployment extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('salary_confirmation')
+                ->label(__('hrppn.resources.my_payslip.actions.salary_confirmation'))
+                ->icon('heroicon-o-document-text')
+                ->color('gray')
+                ->visible(fn (): bool => $this->record instanceof Employment)
+                ->url(fn (): string => route('payroll.employment.salary-confirmation', ['employment' => $this->record]))
+                ->openUrlInNewTab(),
+
+            Action::make('borang_ea')
+                ->label(__('hrppn.resources.my_payslip.actions.borang_ea'))
+                ->icon('heroicon-o-document-check')
+                ->color('success')
+                ->visible(fn (): bool => $this->record instanceof Employment)
+                ->url(fn (): string => route('payroll.employment.borang-ea', [
+                    'employment' => $this->record,
+                    'year' => (int) now()->year,
+                ]))
+                ->openUrlInNewTab(),
+
             EditAction::make()
                 ->visible(fn (): bool => $this->record instanceof Employment && ! $this->record->is_archived),
         ];
@@ -35,6 +55,7 @@ class ViewEmployment extends ViewRecord
 
         $data['current_basic_salary_rm'] = MoneyHelper::toRinggitString($record->current_basic_salary_sen);
         $data['employee_data'] = [
+            'photo_path' => $employee->photo_path,
             'full_name' => $employee->full_name,
             'ic_no' => $canViewSensitive ? $employee->ic_no : $employee->masked_ic,
             'passport_no' => $employee->passport_no,

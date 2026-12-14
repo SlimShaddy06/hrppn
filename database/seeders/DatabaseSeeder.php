@@ -18,6 +18,12 @@ class DatabaseSeeder extends Seeder
             EmploymentTypeSeeder::class,
             OrganizationSeeder::class,
             EmployeeSeeder::class,
+            PublicHolidaySeeder::class,
+            LeaveSeeder::class,
+            StatutoryRateSeeder::class,
+            AllowanceAndDeductionSeeder::class,
+            ClaimTypeSeeder::class,
+            LetterTemplateSeeder::class,
         ]);
     }
 }

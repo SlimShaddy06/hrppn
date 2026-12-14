@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Enums\BranchType;
 use App\Models\Employment;
 use App\Models\User;
 use App\Support\BranchContext;
@@ -63,7 +64,12 @@ class EmploymentPolicy
         $active = app(BranchContext::class)->id();
 
         if ($active !== null) {
-            return $active === $branchId;
+            if ($active === $branchId) {
+                return true;
+            }
+
+            return $user->isStateWideUser()
+                && app(BranchContext::class)->branch()?->type === BranchType::PPN;
         }
 
         return $user->isStateWideUser() || $user->branches()->whereKey($branchId)->exists();

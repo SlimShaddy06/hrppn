@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Filament\Pages\Auth\Login;
 use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\User;
@@ -9,7 +10,9 @@ use Database\Seeders\BranchSeeder;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Database\Seeders\SettingSeeder;
 use Database\Seeders\UserSeeder;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Livewire;
 
 beforeEach(function (): void {
     $this->seed([
@@ -22,16 +25,16 @@ beforeEach(function (): void {
 
 it('allows all roles including admin roles to access dashboard without 2FA when 2FA enforcement is disabled for demo', function (): void {
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     /** @var Branch $ppnt */
-    $ppnt = Branch::query()->where('code', 'PPNT')->firstOrFail();
+    $ppnt = Branch::query()->where('code', 'PPN')->firstOrFail();
 
     /** @var User $besutAdmin */
-    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
     /** @var User $hrPpn */
-    $hrPpn = User::query()->where('email', 'hrppn@ppnt.test')->firstOrFail();
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
     /** @var User $superAdmin */
-    $superAdmin = User::query()->where('email', 'superadmin@ppnt.test')->firstOrFail();
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
 
     $this->actingAs($besutAdmin)
         ->get("/admin/{$besut->code}")
@@ -50,16 +53,16 @@ it('forces mandatory 2FA setup for super admin, hr ppn, and branch admin when 2F
     config()->set('hrppn.security.enforce_2fa', true);
 
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     /** @var Branch $ppnt */
-    $ppnt = Branch::query()->where('code', 'PPNT')->firstOrFail();
+    $ppnt = Branch::query()->where('code', 'PPN')->firstOrFail();
 
     /** @var User $besutAdmin */
-    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
     /** @var User $hrPpn */
-    $hrPpn = User::query()->where('email', 'hrppn@ppnt.test')->firstOrFail();
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
     /** @var User $superAdmin */
-    $superAdmin = User::query()->where('email', 'superadmin@ppnt.test')->firstOrFail();
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
 
     $this->actingAs($besutAdmin)
         ->get("/admin/{$besut->code}")
@@ -83,36 +86,36 @@ it('forces mandatory 2FA setup for super admin, hr ppn, and branch admin when 2F
 
 it('allows non-mandatory roles to access dashboard without 2FA', function (): void {
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
-    /** @var User $payrollOfficer */
-    $payrollOfficer = User::query()->where('email', 'payroll.bst@ppnt.test')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
 
-    $this->actingAs($payrollOfficer)
+    $this->actingAs($staffUser)
         ->get("/admin/{$besut->code}")
         ->assertOk();
 });
 
 it('prevents inactive users from accessing the admin panel', function (): void {
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
-    /** @var User $payrollOfficer */
-    $payrollOfficer = User::query()->where('email', 'payroll.bst@ppnt.test')->firstOrFail();
-    $payrollOfficer->update(['is_active' => false]);
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
+    $staffUser->update(['is_active' => false]);
 
-    $this->actingAs($payrollOfficer)
+    $this->actingAs($staffUser)
         ->get("/admin/{$besut->code}")
         ->assertForbidden();
 });
 
 it('automatically logs out inactive sessions and records audit event', function (): void {
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
-    /** @var User $payrollOfficer */
-    $payrollOfficer = User::query()->where('email', 'payroll.bst@ppnt.test')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
 
     $expiredTimestamp = now()->subMinutes(45)->timestamp;
 
-    $this->actingAs($payrollOfficer)
+    $this->actingAs($staffUser)
         ->withSession(['hrppn_last_activity_ts' => $expiredTimestamp])
         ->get("/admin/{$besut->code}")
         ->assertRedirect('/admin/login');
@@ -123,7 +126,33 @@ it('automatically logs out inactive sessions and records audit event', function 
             ->withoutGlobalScope('branch')
             ->where('log_name', 'auth')
             ->where('description', 'session_expired')
-            ->where('causer_id', $payrollOfficer->getKey())
+            ->where('causer_id', $staffUser->getKey())
             ->exists()
     )->toBeTrue();
+});
+
+it('uses one shared login page and redirects each user to their own branch even if intended URL belonged to another branch', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+
+    $this->get('/')->assertRedirect('/admin');
+    $this->get('/admin')->assertRedirect('/admin/login');
+
+    // Simulate guest attempting a PPN URL before signing in as a PPK Besut admin
+    session()->put('url.intended', url("/admin/{$ppn->code}/employments/1"));
+
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    Livewire::test(Login::class)
+        ->fillForm([
+            'email' => 'admin.bst@ppn.test',
+            'password' => 'Hrppn@2026!',
+        ])
+        ->call('authenticate')
+        ->assertHasNoFormErrors()
+        ->assertRedirect("/admin/{$besut->code}");
+
+    expect(session()->has('url.intended'))->toBeFalse();
 });

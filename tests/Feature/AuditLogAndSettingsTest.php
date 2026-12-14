@@ -23,9 +23,9 @@ beforeEach(function (): void {
 
 it('records branch-scoped audit trail on setting and branch updates', function (): void {
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     /** @var Branch $kemaman */
-    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+    $kemaman = Branch::query()->where('code', 'PPKKEMAMAN')->firstOrFail();
 
     $context = app(BranchContext::class);
     $context->setBranch($besut);
@@ -51,7 +51,7 @@ it('records branch-scoped audit trail on setting and branch updates', function (
 
 it('resolves branch settings with global fallback and supports encrypted values', function (): void {
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     $service = app(SettingsService::class);
 
     // Fallback to global setting
@@ -68,13 +68,13 @@ it('resolves branch settings with global fallback and supports encrypted values'
 });
 
 it('seeds Terengganu branches with Friday and Saturday rest days', function (): void {
-    /** @var Branch $ppnt */
-    $ppnt = Branch::query()->where('code', 'PPNT')->firstOrFail();
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
 
-    expect($ppnt->state_code)->toBe('TRG');
-    expect($ppnt->weekend_days)->toBe(['friday', 'saturday']);
+    expect($ppn->state_code)->toBe('TRG');
+    expect($ppn->weekend_days)->toBe(['friday', 'saturday']);
     expect($besut->state_code)->toBe('TRG');
     expect($besut->weekend_days)->toBe(['friday', 'saturday']);
 });

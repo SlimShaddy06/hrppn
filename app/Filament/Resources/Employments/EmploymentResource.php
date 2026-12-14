@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Employments;
 
+use App\Enums\BranchType;
 use App\Enums\EmploymentStatus;
 use App\Enums\Gender;
 use App\Enums\MaritalStatus;
@@ -13,7 +14,9 @@ use App\Filament\Resources\Employments\Pages\CreateEmployment;
 use App\Filament\Resources\Employments\Pages\EditEmployment;
 use App\Filament\Resources\Employments\Pages\ListEmployments;
 use App\Filament\Resources\Employments\Pages\ViewEmployment;
+use App\Filament\Resources\Employments\RelationManagers\AllowancesRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\ChildrenRelationManager;
+use App\Filament\Resources\Employments\RelationManagers\DeductionsRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\DocumentsRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\EducationsRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\EmergencyContactsRelationManager;
@@ -21,6 +24,7 @@ use App\Filament\Resources\Employments\RelationManagers\ExperiencesRelationManag
 use App\Filament\Resources\Employments\RelationManagers\SalaryHistoriesRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\ServiceEventsRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\SpousesRelationManager;
+use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Employment;
 use App\Models\EmploymentType;
@@ -33,7 +37,9 @@ use App\Support\MoneyHelper;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -45,11 +51,13 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Unique;
 
@@ -78,6 +86,60 @@ class EmploymentResource extends Resource
         return __('hrppn.nav.groups.hr');
     }
 
+    public static function isHqStateWideView(?Model $tenant = null): bool
+    {
+        $tenant ??= Filament::getTenant();
+
+        if (! $tenant instanceof Branch || $tenant->type !== BranchType::PPN) {
+            return false;
+        }
+
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user !== null && $user->isStateWideUser();
+    }
+
+    /**
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    public static function scopeEloquentQueryToTenant(Builder $query, ?Model $tenant): Builder
+    {
+        if (self::isHqStateWideView($tenant)) {
+            return $query;
+        }
+
+        return parent::scopeEloquentQueryToTenant($query, $tenant);
+    }
+
+    /**
+     * @return Builder<Employment>
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        /** @var Builder<Employment> $query */
+        $query = parent::getEloquentQuery()->with(['branch', 'employee']);
+
+        if (self::isHqStateWideView()) {
+            $query->withoutGlobalScope('branch');
+        }
+
+        return $query;
+    }
+
+    public static function getGlobalSearchResultUrl(Model $record): ?string
+    {
+        if ($record instanceof Employment) {
+            return self::getUrl('view', [
+                'record' => $record,
+                'tenant' => $record->branch ?? Filament::getTenant(),
+            ]);
+        }
+
+        return parent::getGlobalSearchResultUrl($record);
+    }
+
     /**
      * @return list<string>
      */
@@ -96,6 +158,17 @@ class EmploymentResource extends Resource
                         Tab::make(__('hrppn.resources.employment.tabs.personal'))
                             ->columns(2)
                             ->schema([
+                                FileUpload::make('employee_data.photo_path')
+                                    ->label(__('hrppn.resources.employment.fields.photo'))
+                                    ->disk('public')
+                                    ->directory('employee-photos')
+                                    ->image()
+                                    ->avatar()
+                                    ->imageEditor()
+                                    ->circleCropper()
+                                    ->maxSize(2048)
+                                    ->columnSpanFull(),
+
                                 TextInput::make('employee_data.full_name')
                                     ->label(__('hrppn.resources.employment.fields.full_name'))
                                     ->required()
@@ -231,6 +304,12 @@ class EmploymentResource extends Resource
                                     ->searchable()
                                     ->preload(),
 
+                                Select::make('acting_supervisor_employment_id')
+                                    ->label(__('hrppn.resources.employment.fields.acting_supervisor'))
+                                    ->relationship('actingSupervisor', 'staff_no')
+                                    ->searchable()
+                                    ->preload(),
+
                                 Select::make('status')
                                     ->label(__('hrppn.resources.employment.fields.status'))
                                     ->options(EmploymentStatus::options())
@@ -321,13 +400,37 @@ class EmploymentResource extends Resource
     {
         return $table
             ->defaultSort('staff_no')
+            ->recordUrl(function (Employment $record): string {
+                if (self::isHqStateWideView()) {
+                    return self::getUrl('view', [
+                        'record' => $record,
+                        'tenant' => $record->branch ?? Filament::getTenant(),
+                    ]);
+                }
+
+                return self::getUrl('view', ['record' => $record]);
+            })
             ->columns([
+                TextColumn::make('branch.code')
+                    ->label(__('hrppn.resources.employment.fields.branch'))
+                    ->badge()
+                    ->color(fn (Employment $record): string => $record->branch?->type === BranchType::PPN ? 'warning' : 'primary')
+                    ->tooltip(fn (Employment $record): ?string => $record->branch?->name)
+                    ->sortable()
+                    ->visible(fn (): bool => self::isHqStateWideView()),
+
                 TextColumn::make('staff_no')
                     ->label(__('hrppn.resources.employment.fields.staff_no'))
                     ->badge()
                     ->color('primary')
                     ->searchable()
                     ->sortable(),
+
+                ImageColumn::make('employee.photo_path')
+                    ->label(__('hrppn.resources.employment.fields.photo'))
+                    ->disk('public')
+                    ->circular()
+                    ->toggleable(),
 
                 TextColumn::make('employee.full_name')
                     ->label(__('hrppn.resources.employment.fields.full_name'))
@@ -385,9 +488,17 @@ class EmploymentResource extends Resource
                     ->default(false),
             ])
             ->recordActions([
-                ViewAction::make(),
+                ViewAction::make()
+                    ->url(fn (Employment $record): string => self::getUrl('view', [
+                        'record' => $record,
+                        'tenant' => self::isHqStateWideView() ? ($record->branch ?? Filament::getTenant()) : Filament::getTenant(),
+                    ])),
                 EditAction::make()
-                    ->visible(fn (Employment $record): bool => ! $record->is_archived),
+                    ->visible(fn (Employment $record): bool => ! $record->is_archived)
+                    ->url(fn (Employment $record): string => self::getUrl('edit', [
+                        'record' => $record,
+                        'tenant' => self::isHqStateWideView() ? ($record->branch ?? Filament::getTenant()) : Filament::getTenant(),
+                    ])),
             ]);
     }
 
@@ -396,6 +507,8 @@ class EmploymentResource extends Resource
         return [
             ServiceEventsRelationManager::class,
             SalaryHistoriesRelationManager::class,
+            AllowancesRelationManager::class,
+            DeductionsRelationManager::class,
             DocumentsRelationManager::class,
             SpousesRelationManager::class,
             ChildrenRelationManager::class,
@@ -425,8 +538,8 @@ class EmploymentResource extends Resource
         }
 
         return $user->isStateWideUser() || $user->hasRole([
+            SystemRole::HrPpn->value,
             SystemRole::BranchAdmin->value,
-            SystemRole::PayrollOfficer->value,
         ]);
     }
 }

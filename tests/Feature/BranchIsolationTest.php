@@ -30,9 +30,9 @@ beforeEach(function (): void {
 
 it('isolates belongs-to-branch models via global scope and prevents branch_id spoofing', function (): void {
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     /** @var Branch $kemaman */
-    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+    $kemaman = Branch::query()->where('code', 'PPKKEMAMAN')->firstOrFail();
 
     $context = app(BranchContext::class);
 
@@ -56,16 +56,16 @@ it('isolates belongs-to-branch models via global scope and prevents branch_id sp
 
 it('blocks branch admin from accessing another branch tenant, records, or policies', function (): void {
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     /** @var Branch $kemaman */
-    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+    $kemaman = Branch::query()->where('code', 'PPKKEMAMAN')->firstOrFail();
 
     /** @var User $besutAdmin */
-    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
     $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
 
     /** @var User $kemamanAdmin */
-    $kemamanAdmin = User::query()->where('email', 'admin.kmn@ppnt.test')->firstOrFail();
+    $kemamanAdmin = User::query()->where('email', 'admin.kmn@ppn.test')->firstOrFail();
 
     $context = app(BranchContext::class);
     $context->setBranch($kemaman);
@@ -115,16 +115,16 @@ it('blocks branch admin from accessing another branch tenant, records, or polici
 
 it('shows only active branch records in Filament resources for branch admin', function (): void {
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     /** @var Branch $kemaman */
-    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+    $kemaman = Branch::query()->where('code', 'PPKKEMAMAN')->firstOrFail();
 
     /** @var User $besutAdmin */
-    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
     $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
 
     /** @var User $kemamanAdmin */
-    $kemamanAdmin = User::query()->where('email', 'admin.kmn@ppnt.test')->firstOrFail();
+    $kemamanAdmin = User::query()->where('email', 'admin.kmn@ppn.test')->firstOrFail();
 
     $context = app(BranchContext::class);
     $context->setBranch($besut);
@@ -158,56 +158,66 @@ it('shows only active branch records in Filament resources for branch admin', fu
         ->assertCanNotSeeTableRecords([$kemamanAdmin]);
 });
 
-it('allows state-wide HR PPN and Super Admin to switch between all active branches', function (): void {
+it('isolates HR PPN to PPN only while allowing Super Admin to access all active branches', function (): void {
     /** @var Branch $ppnt */
-    $ppnt = Branch::query()->where('code', 'PPNT')->firstOrFail();
+    $ppnt = Branch::query()->where('code', 'PPN')->firstOrFail();
     /** @var Branch $kemaman */
-    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+    $kemaman = Branch::query()->where('code', 'PPKKEMAMAN')->firstOrFail();
 
     /** @var User $hrPpn */
-    $hrPpn = User::query()->where('email', 'hrppn@ppnt.test')->firstOrFail();
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
     $hrPpn->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
 
     /** @var User $superAdmin */
-    $superAdmin = User::query()->where('email', 'superadmin@ppnt.test')->firstOrFail();
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
     $superAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
 
     expect($hrPpn->canAccessTenant($ppnt))->toBeTrue();
-    expect($hrPpn->canAccessTenant($kemaman))->toBeTrue();
+    expect($hrPpn->canAccessTenant($kemaman))->toBeFalse();
+    expect($superAdmin->canAccessTenant($ppnt))->toBeTrue();
+    expect($superAdmin->canAccessTenant($kemaman))->toBeTrue();
+
+    $this->actingAs($hrPpn)
+        ->get("/admin/{$ppnt->code}/settings")
+        ->assertOk();
 
     $this->actingAs($hrPpn)
         ->get("/admin/{$kemaman->code}/settings")
-        ->assertOk();
+        ->assertNotFound();
 
     $this->actingAs($superAdmin)
         ->get("/admin/{$kemaman->code}/branches")
         ->assertOk();
 });
 
-it('enforces read-only access for auditor role', function (): void {
-    /** @var Branch $ppnt */
-    $ppnt = Branch::query()->where('code', 'PPNT')->firstOrFail();
-    /** @var User $auditor */
-    $auditor = User::query()->where('email', 'auditor@ppnt.test')->firstOrFail();
+it('restricts standard user role from administrative resources', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
 
-    $this->actingAs($auditor)
-        ->get("/admin/{$ppnt->code}/activities")
+    $this->actingAs($staffUser)
+        ->get("/admin/{$besut->code}")
         ->assertOk();
 
-    $this->actingAs($auditor)
-        ->get("/admin/{$ppnt->code}/settings/create")
+    $this->actingAs($staffUser)
+        ->get("/admin/{$besut->code}/activities")
         ->assertForbidden();
 
-    $this->actingAs($auditor)
-        ->get("/admin/{$ppnt->code}/users/create")
+    $this->actingAs($staffUser)
+        ->get("/admin/{$besut->code}/settings/create")
+        ->assertForbidden();
+
+    $this->actingAs($staffUser)
+        ->get("/admin/{$besut->code}/users/create")
         ->assertForbidden();
 });
 
 it('supports branch-scoped roles via spatie teams', function (): void {
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     /** @var Branch $kemaman */
-    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+    $kemaman = Branch::query()->where('code', 'PPKKEMAMAN')->firstOrFail();
 
     /** @var User $user */
     $user = User::factory()->create();
@@ -219,7 +229,7 @@ it('supports branch-scoped roles via spatie teams', function (): void {
 
     $registrar->setPermissionsTeamId($kemaman->getKey());
     $user->unsetRelation('roles')->unsetRelation('permissions');
-    $user->assignRole(SystemRole::Auditor->value);
+    $user->assignRole(SystemRole::Staff->value);
 
     $registrar->setPermissionsTeamId($besut->getKey());
     $user->unsetRelation('roles')->unsetRelation('permissions');
@@ -228,10 +238,9 @@ it('supports branch-scoped roles via spatie teams', function (): void {
 
     $registrar->setPermissionsTeamId($kemaman->getKey());
     $user->unsetRelation('roles')->unsetRelation('permissions');
-    expect($user->hasRole(SystemRole::Auditor->value))->toBeTrue();
+    expect($user->hasRole(SystemRole::Staff->value))->toBeTrue();
     expect($user->can('Create:User'))->toBeFalse();
-    expect($user->can('ViewAny:Activity'))->toBeTrue();
 
-    expect(Role::query()->where('branch_id', $besut->getKey())->exists())->toBeTrue();
+    expect(Role::query()->where('branch_id', $besut->getKey())->count())->toBe(4);
     expect(Activity::query()->withoutGlobalScope('branch')->count())->toBeGreaterThanOrEqual(0);
 });

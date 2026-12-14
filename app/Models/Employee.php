@@ -151,9 +151,12 @@ class Employee extends Model
         return LogOptions::defaults()
             ->logOnly([
                 'full_name',
+                'photo_path',
                 'marital_status',
                 'phone',
                 'personal_email',
+                'permanent_address',
+                'correspondence_address',
                 'epf_no',
                 'socso_no',
                 'pcb_category',

@@ -39,7 +39,7 @@ class EmployeeSeeder extends Seeder
 
         $generateStaffNo = app(GenerateStaffNumberAction::class);
         $recordServiceEvent = app(RecordServiceEventAction::class);
-        $linkedUser = User::query()->where('email', 'staf.bst@ppnt.test')->first();
+        $linkedUser = User::query()->where('email', 'staf.bst@ppn.test')->first();
 
         $sampleNames = [
             'Mohd Faizal bin Razak', 'Norazlina binti Ismail', 'Hafizuddin bin Yusof', 'Siti Aminah binti Ahmad',
@@ -70,7 +70,7 @@ class EmployeeSeeder extends Seeder
                 continue;
             }
 
-            $userId = ($branch->code === 'PPK-BST' && $linkedUser !== null && ! Employee::query()->where('user_id', $linkedUser->getKey())->exists())
+            $userId = ($branch->code === 'PPKBESUT' && $linkedUser !== null && ! Employee::query()->where('user_id', $linkedUser->getKey())->exists())
                 ? $linkedUser->getKey()
                 : null;
 
@@ -84,7 +84,7 @@ class EmployeeSeeder extends Seeder
                 'marital_status' => $index % 3 === 0 ? MaritalStatus::Single : MaritalStatus::Married,
                 'nationality' => 'Malaysia',
                 'phone' => '01'.(($index % 8) + 1).'-'.str_pad((string) (3001000 + $index * 137), 7, '0', STR_PAD_LEFT),
-                'personal_email' => 'staf'.($index + 1).'@ppnt.test',
+                'personal_email' => 'staf'.($index + 1).'@ppn.test',
                 'epf_no' => (string) (20000000 + $index),
                 'socso_no' => MalaysianIcParser::normalize($ic),
                 'pcb_category' => $index % 3 === 0 ? PcbCategory::Single : PcbCategory::MarriedSpouseWorking,

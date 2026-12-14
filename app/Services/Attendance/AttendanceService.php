@@ -1,0 +1,233 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Attendance;
+
+use App\Enums\AttendanceStatus;
+use App\Models\AttendanceLog;
+use App\Models\Branch;
+use App\Models\Employment;
+use App\Services\SettingsService;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use LogicException;
+
+class AttendanceService
+{
+    public function __construct(
+        protected SettingsService $settings,
+    ) {}
+
+    public function haversineDistanceMeters(float $lat1, float $lng1, float $lat2, float $lng2): int
+    {
+        $earthRadiusM = 6371000.0;
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLng = deg2rad($lng2 - $lng1);
+
+        $a = sin($dLat / 2) ** 2
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * (sin($dLng / 2) ** 2);
+
+        $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+
+        return (int) round($earthRadiusM * $c);
+    }
+
+    public function clockIn(
+        Employment $employment,
+        CarbonInterface $timestamp,
+        ?float $lat = null,
+        ?float $lng = null,
+        ?string $selfiePath = null,
+        bool $enforceGeofence = true,
+    ): AttendanceLog {
+        $employment->loadMissing('branch');
+        $branch = $employment->branch;
+
+        $workTime = CarbonImmutable::instance($timestamp)->setTimezone('Asia/Kuala_Lumpur');
+        $workDate = $workTime->toDateString();
+
+        $existing = AttendanceLog::query()
+            ->withoutGlobalScope('branch')
+            ->where('employment_id', $employment->getKey())
+            ->whereDate('work_date', $workDate)
+            ->first();
+
+        if ($existing !== null && $existing->clock_in_at !== null) {
+            throw new LogicException(__('hrppn.errors.attendance_already_clocked_in'));
+        }
+
+        $distanceM = null;
+        $withinGeofence = true;
+
+        if ($branch->latitude !== null && $branch->longitude !== null) {
+            if ($lat === null || $lng === null) {
+                if ($enforceGeofence) {
+                    throw new LogicException(__('hrppn.errors.attendance_location_required'));
+                }
+                $withinGeofence = false;
+            } else {
+                $distanceM = $this->haversineDistanceMeters($branch->latitude, $branch->longitude, $lat, $lng);
+                $radius = max(50, $branch->geofence_radius_meters);
+                $withinGeofence = $distanceM <= $radius;
+
+                if ($enforceGeofence && ! $withinGeofence) {
+                    throw new LogicException(__('hrppn.errors.attendance_outside_geofence', [
+                        'distance' => $distanceM,
+                        'radius' => $radius,
+                    ]));
+                }
+            }
+        }
+
+        $startStr = (string) $this->settings->get('organization', 'work_start_time', '08:00', $branch->getKey());
+        $scheduledStart = CarbonImmutable::parse("{$workDate} {$startStr}", 'Asia/Kuala_Lumpur');
+        $lateMinutes = $workTime->gt($scheduledStart)
+            ? (int) $scheduledStart->diffInMinutes($workTime)
+            : 0;
+
+        $status = $lateMinutes > 0 ? AttendanceStatus::Late : AttendanceStatus::Present;
+
+        return AttendanceLog::query()->withoutGlobalScope('branch')->updateOrCreate(
+            ['employment_id' => $employment->getKey(), 'work_date' => $workDate],
+            [
+                'branch_id' => $employment->branch_id,
+                'employee_id' => $employment->employee_id,
+                'clock_in_at' => $workTime,
+                'clock_in_lat' => $lat,
+                'clock_in_lng' => $lng,
+                'clock_in_distance_m' => $distanceM,
+                'is_within_geofence' => $withinGeofence,
+                'selfie_path' => $selfiePath,
+                'selfie_disk' => 'private',
+                'source' => 'web',
+                'status' => $status,
+                'late_minutes' => $lateMinutes,
+            ],
+        );
+    }
+
+    public function clockOut(
+        Employment $employment,
+        CarbonInterface $timestamp,
+        ?float $lat = null,
+        ?float $lng = null,
+    ): AttendanceLog {
+        $employment->loadMissing('branch');
+        $workTime = CarbonImmutable::instance($timestamp)->setTimezone('Asia/Kuala_Lumpur');
+        $workDate = $workTime->toDateString();
+
+        /** @var AttendanceLog|null $log */
+        $log = AttendanceLog::query()
+            ->withoutGlobalScope('branch')
+            ->where('employment_id', $employment->getKey())
+            ->whereDate('work_date', $workDate)
+            ->first();
+
+        if ($log === null || $log->clock_in_at === null) {
+            throw new LogicException(__('hrppn.errors.attendance_not_clocked_in'));
+        }
+
+        $endStr = (string) $this->settings->get('organization', 'work_end_time', '17:00', $employment->branch_id);
+        $scheduledEnd = CarbonImmutable::parse("{$workDate} {$endStr}", 'Asia/Kuala_Lumpur');
+        $earlyMinutes = $workTime->lt($scheduledEnd)
+            ? (int) $workTime->diffInMinutes($scheduledEnd)
+            : 0;
+
+        $status = $log->status;
+        if ($earlyMinutes > 0 && $status === AttendanceStatus::Present) {
+            $status = AttendanceStatus::EarlyLeave;
+        }
+
+        $log->update([
+            'clock_out_at' => $workTime,
+            'clock_out_lat' => $lat,
+            'clock_out_lng' => $lng,
+            'early_leave_minutes' => $earlyMinutes,
+            'status' => $status,
+        ]);
+
+        return $log->refresh();
+    }
+
+    /**
+     * Import biometric / ZKTeco CSV rows with columns: staff_no,work_date,clock_in,clock_out.
+     *
+     * @return array{imported: int, errors: list<string>}
+     */
+    public function importBiometricCsv(Branch $branch, string $csvContent): array
+    {
+        $lines = preg_split('/\r\n|\r|\n/', trim($csvContent)) ?: [];
+        $imported = 0;
+        $errors = [];
+
+        $startStr = (string) $this->settings->get('organization', 'work_start_time', '08:00', $branch->getKey());
+        $endStr = (string) $this->settings->get('organization', 'work_end_time', '17:00', $branch->getKey());
+
+        foreach ($lines as $idx => $line) {
+            $line = trim($line);
+            if ($line === '') {
+                continue;
+            }
+
+            $cols = str_getcsv($line);
+            if ($idx === 0 && strtolower(trim((string) ($cols[0] ?? ''))) === 'staff_no') {
+                continue;
+            }
+
+            $staffNo = trim((string) ($cols[0] ?? ''));
+            $workDateRaw = trim((string) ($cols[1] ?? ''));
+            $clockInStr = trim((string) ($cols[2] ?? ''));
+            $clockOutStr = trim((string) ($cols[3] ?? ''));
+
+            /** @var Employment|null $employment */
+            $employment = Employment::query()
+                ->withoutGlobalScope('branch')
+                ->where('branch_id', $branch->getKey())
+                ->where('staff_no', $staffNo)
+                ->first();
+
+            if ($employment === null) {
+                $errors[] = 'Baris '.($idx + 1).": No. Staf tidak ditemui ({$staffNo}).";
+
+                continue;
+            }
+
+            $workDate = CarbonImmutable::parse($workDateRaw)->toDateString();
+            $clockInAt = $clockInStr !== '' ? CarbonImmutable::parse("{$workDate} {$clockInStr}", 'Asia/Kuala_Lumpur') : null;
+            $clockOutAt = $clockOutStr !== '' ? CarbonImmutable::parse("{$workDate} {$clockOutStr}", 'Asia/Kuala_Lumpur') : null;
+
+            $scheduledStart = CarbonImmutable::parse("{$workDate} {$startStr}", 'Asia/Kuala_Lumpur');
+            $scheduledEnd = CarbonImmutable::parse("{$workDate} {$endStr}", 'Asia/Kuala_Lumpur');
+
+            $lateMin = $clockInAt !== null && $clockInAt->gt($scheduledStart) ? (int) $scheduledStart->diffInMinutes($clockInAt) : 0;
+            $earlyMin = $clockOutAt !== null && $clockOutAt->lt($scheduledEnd) ? (int) $clockOutAt->diffInMinutes($scheduledEnd) : 0;
+
+            $status = match (true) {
+                $clockInAt === null => AttendanceStatus::Absent,
+                $lateMin > 0 => AttendanceStatus::Late,
+                $earlyMin > 0 => AttendanceStatus::EarlyLeave,
+                default => AttendanceStatus::Present,
+            };
+
+            AttendanceLog::query()->withoutGlobalScope('branch')->updateOrCreate(
+                ['employment_id' => $employment->getKey(), 'work_date' => $workDate],
+                [
+                    'branch_id' => $branch->getKey(),
+                    'employee_id' => $employment->employee_id,
+                    'clock_in_at' => $clockInAt,
+                    'clock_out_at' => $clockOutAt,
+                    'is_within_geofence' => true,
+                    'source' => 'biometric_csv',
+                    'status' => $status,
+                    'late_minutes' => $lateMin,
+                    'early_leave_minutes' => $earlyMin,
+                ],
+            );
+
+            $imported++;
+        }
+
+        return ['imported' => $imported, 'errors' => $errors];
+    }
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Users\Pages;
 
+use App\Enums\BranchType;
 use App\Enums\SystemRole;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Branch;
@@ -44,21 +45,50 @@ class CreateUser extends CreateRecord
         $actor = Auth::user();
         if ($actor !== null && ! $actor->isStateWideUser()) {
             $record->branches()->sync([$tenant->getKey()]);
-        } else {
+        } elseif (! $record->branches()->exists()) {
             $record->branches()->syncWithoutDetaching([$tenant->getKey()]);
         }
 
         $roleName = $this->selectedRole ?? SystemRole::Staff->value;
-        if ($actor !== null && ! $actor->isStateWideUser() && in_array($roleName, [SystemRole::SuperAdmin->value, SystemRole::HrPpn->value], true)) {
-            $roleName = SystemRole::Staff->value;
+        if ($actor === null || ! $actor->isSuperAdmin()) {
+            if ($roleName === SystemRole::SuperAdmin->value) {
+                $roleName = SystemRole::Staff->value;
+            } elseif ($tenant->type === BranchType::PPN && $roleName === SystemRole::BranchAdmin->value) {
+                $roleName = SystemRole::Staff->value;
+            } elseif ($tenant->type !== BranchType::PPN && $roleName === SystemRole::HrPpn->value) {
+                $roleName = SystemRole::Staff->value;
+            }
+        }
+
+        /** @var list<int> $branchIds */
+        $branchIds = $record->branches()->pluck('branches.id')->map(fn ($id): int => (int) $id)->all();
+
+        foreach ($branchIds as $branchId) {
+            app(PermissionRegistrar::class)->setPermissionsTeamId($branchId);
+            Role::query()->firstOrCreate([
+                'name' => $roleName,
+                'guard_name' => 'web',
+                'branch_id' => $branchId,
+            ]);
+            $record->unsetRelation('roles')->unsetRelation('permissions');
+            $record->syncRoles([$roleName]);
         }
 
         app(PermissionRegistrar::class)->setPermissionsTeamId($tenant->getKey());
-        Role::query()->firstOrCreate([
-            'name' => $roleName,
-            'guard_name' => 'web',
-            'branch_id' => $tenant->getKey(),
-        ]);
-        $record->syncRoles([$roleName]);
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        $tenant = Filament::getTenant();
+
+        if (
+            $this->record instanceof User &&
+            $tenant instanceof Branch &&
+            ! $this->record->branches()->whereKey($tenant->getKey())->exists()
+        ) {
+            return self::getResource()::getUrl('index');
+        }
+
+        return parent::getRedirectUrl();
     }
 }

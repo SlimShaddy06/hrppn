@@ -19,60 +19,51 @@ class UserSeeder extends Seeder
 
         $demoAccounts = [
             [
-                'name' => 'Super Admin HRPPN',
-                'email' => 'superadmin@ppnt.test',
-                'branch_code' => 'PPNT',
+                'name' => 'Admin Sistem HRPPN',
+                'email' => 'superadmin@ppn.test',
+                'branch_code' => 'PPN',
                 'role' => SystemRole::SuperAdmin,
             ],
             [
-                'name' => 'HR Negeri PPNT',
-                'email' => 'hrppn@ppnt.test',
-                'branch_code' => 'PPNT',
+                'name' => 'HR PPN',
+                'email' => 'hrppn@ppn.test',
+                'branch_code' => 'PPN',
                 'role' => SystemRole::HrPpn,
             ],
             [
-                'name' => 'Pentadbir PPK Besut',
-                'email' => 'admin.bst@ppnt.test',
-                'branch_code' => 'PPK-BST',
+                'name' => 'HR PPK Besut',
+                'email' => 'admin.bst@ppn.test',
+                'branch_code' => 'PPKBESUT',
                 'role' => SystemRole::BranchAdmin,
             ],
             [
-                'name' => 'Pentadbir PPK Kemaman',
-                'email' => 'admin.kmn@ppnt.test',
-                'branch_code' => 'PPK-KMN',
+                'name' => 'HR PPK Kuala Terengganu',
+                'email' => 'admin.ktg@ppn.test',
+                'branch_code' => 'PPKKTERENGGANU',
                 'role' => SystemRole::BranchAdmin,
             ],
             [
-                'name' => 'Pegawai Payroll Besut',
-                'email' => 'payroll.bst@ppnt.test',
-                'branch_code' => 'PPK-BST',
-                'role' => SystemRole::PayrollOfficer,
-            ],
-            [
-                'name' => 'Pengurus Pelulus Besut',
-                'email' => 'pelulus.bst@ppnt.test',
-                'branch_code' => 'PPK-BST',
-                'role' => SystemRole::BranchApprover,
-            ],
-            [
-                'name' => 'Penyelia Unit Besut',
-                'email' => 'penyelia.bst@ppnt.test',
-                'branch_code' => 'PPK-BST',
-                'role' => SystemRole::Supervisor,
+                'name' => 'HR PPK Kemaman',
+                'email' => 'admin.kmn@ppn.test',
+                'branch_code' => 'PPKKEMAMAN',
+                'role' => SystemRole::BranchAdmin,
             ],
             [
                 'name' => 'Staf PPK Besut',
-                'email' => 'staf.bst@ppnt.test',
-                'branch_code' => 'PPK-BST',
+                'email' => 'staf.bst@ppn.test',
+                'branch_code' => 'PPKBESUT',
                 'role' => SystemRole::Staff,
             ],
-            [
-                'name' => 'Auditor Dalaman PPNT',
-                'email' => 'auditor@ppnt.test',
-                'branch_code' => 'PPNT',
-                'role' => SystemRole::Auditor,
-            ],
         ];
+
+        User::query()
+            ->whereIn('email', [
+                'payroll.bst@ppn.test',
+                'pelulus.bst@ppn.test',
+                'penyelia.bst@ppn.test',
+                'auditor@ppn.test',
+            ])
+            ->forceDelete();
 
         foreach ($demoAccounts as $account) {
             /** @var Branch|null $branch */

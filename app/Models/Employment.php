@@ -31,6 +31,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int|null $grade_id
  * @property int $employment_type_id
  * @property int|null $supervisor_employment_id
+ * @property int|null $acting_supervisor_employment_id
  * @property Carbon $joined_at
  * @property Carbon|null $probation_ends_at
  * @property Carbon|null $confirmed_at
@@ -64,6 +65,7 @@ class Employment extends Model
         'grade_id',
         'employment_type_id',
         'supervisor_employment_id',
+        'acting_supervisor_employment_id',
         'joined_at',
         'probation_ends_at',
         'confirmed_at',
@@ -130,6 +132,7 @@ class Employment extends Model
                 'grade_id',
                 'employment_type_id',
                 'supervisor_employment_id',
+                'acting_supervisor_employment_id',
                 'current_basic_salary_sen',
                 'status',
                 'is_archived',
@@ -202,6 +205,40 @@ class Employment extends Model
     }
 
     /**
+     * @return BelongsTo<self, $this>
+     */
+    public function actingSupervisor(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'acting_supervisor_employment_id');
+    }
+
+    /**
+     * @return HasMany<Tp1Declaration, $this>
+     */
+    public function tp1Declarations(): HasMany
+    {
+        return $this->hasMany(Tp1Declaration::class);
+    }
+
+    public function isSupervisedByUser(User $user): bool
+    {
+        $supervisorIds = array_values(array_filter([
+            $this->supervisor_employment_id,
+            $this->acting_supervisor_employment_id,
+        ]));
+
+        if ($supervisorIds === []) {
+            return false;
+        }
+
+        return self::query()
+            ->withoutGlobalScope('branch')
+            ->whereIn('id', $supervisorIds)
+            ->whereHas('employee', fn ($q) => $q->where('user_id', $user->getKey()))
+            ->exists();
+    }
+
+    /**
      * @return HasMany<ServiceEvent, $this>
      */
     public function serviceEvents(): HasMany
@@ -263,5 +300,45 @@ class Employment extends Model
     public function experiences(): HasMany
     {
         return $this->hasMany(EmployeeExperience::class, 'employee_id', 'employee_id');
+    }
+
+    /**
+     * @return HasMany<EmployeeAllowance, $this>
+     */
+    public function allowances(): HasMany
+    {
+        return $this->hasMany(EmployeeAllowance::class)->orderByDesc('effective_from');
+    }
+
+    /**
+     * @return HasMany<EmployeeDeduction, $this>
+     */
+    public function deductions(): HasMany
+    {
+        return $this->hasMany(EmployeeDeduction::class)->orderByDesc('effective_from');
+    }
+
+    /**
+     * @return HasMany<PayrollItem, $this>
+     */
+    public function payrollItems(): HasMany
+    {
+        return $this->hasMany(PayrollItem::class)->latest('id');
+    }
+
+    /**
+     * @return HasMany<LeaveEntitlement, $this>
+     */
+    public function leaveEntitlements(): HasMany
+    {
+        return $this->hasMany(LeaveEntitlement::class)->orderByDesc('year');
+    }
+
+    /**
+     * @return HasMany<LeaveApplication, $this>
+     */
+    public function leaveApplications(): HasMany
+    {
+        return $this->hasMany(LeaveApplication::class)->latest('start_date');
     }
 }

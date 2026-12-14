@@ -19,7 +19,7 @@ class BranchFactory extends Factory
      */
     public function definition(): array
     {
-        $code = 'PPK-'.strtoupper(fake()->unique()->lexify('???'));
+        $code = 'PPK'.strtoupper(fake()->unique()->lexify('????'));
 
         return [
             'type' => BranchType::PPK,
@@ -27,7 +27,7 @@ class BranchFactory extends Factory
             'name' => 'PPK '.fake()->city(),
             'address' => fake()->address(),
             'phone' => '09-'.fake()->numerify('#######'),
-            'email' => strtolower($code).'@ppnt.test',
+            'email' => strtolower($code).'@ppn.test',
             'district' => fake()->randomElement(TerengganuDistrict::cases()),
             'state_code' => 'TRG',
             'weekend_days' => config('hrppn.organization.default_weekend_days', ['friday', 'saturday']),
@@ -39,7 +39,7 @@ class BranchFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'type' => BranchType::PPN,
-            'code' => 'PPNT',
+            'code' => 'PPN',
             'name' => 'Pertubuhan Peladang Negeri Terengganu',
             'district' => TerengganuDistrict::KualaTerengganu,
         ]);

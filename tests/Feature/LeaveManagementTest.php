@@ -1,0 +1,374 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\EmploymentStatus;
+use App\Enums\Gender;
+use App\Enums\LeaveStatus;
+use App\Enums\PayrollStatus;
+use App\Filament\Resources\LeaveEntitlements\Pages\ListLeaveEntitlements;
+use App\Filament\Resources\MyLeaves\Pages\ListMyLeaves;
+use App\Models\Branch;
+use App\Models\Employee;
+use App\Models\Employment;
+use App\Models\EmploymentType;
+use App\Models\LeaveApplication;
+use App\Models\LeaveBalanceAdjustment;
+use App\Models\LeaveEntitlement;
+use App\Models\LeaveType;
+use App\Models\PayrollItem;
+use App\Models\PayrollRun;
+use App\Models\PublicHoliday;
+use App\Models\User;
+use App\Services\Leave\LeaveApplicationService;
+use App\Services\Leave\LeaveDayCalculator;
+use App\Services\Leave\LeaveEntitlementService;
+use App\Services\Payroll\PayrollRunnerService;
+use App\Support\BranchContext;
+use Carbon\CarbonImmutable;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Spatie\Permission\PermissionRegistrar;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->seed();
+});
+
+it('calculates working leave days excluding Terengganu rest days and public holidays', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+    /** @var LeaveType $annual */
+    $annual = LeaveType::query()->where('code', 'AL')->firstOrFail();
+
+    // Pick a known non-holiday week: Sun 2027-03-07 to Thu 2027-03-11 (5 Terengganu working days)
+    // Add one branch public holiday on Tue 2027-03-09 -> expect 4 working days
+    PublicHoliday::query()->create([
+        'branch_id' => $besut->getKey(),
+        'state_code' => 'TRG',
+        'name_ms' => 'Cuti Khas PPK Besut',
+        'name_en' => 'PPK Besut Special Holiday',
+        'date' => '2027-03-09',
+        'is_recurring' => false,
+        'is_active' => true,
+    ]);
+
+    $calculator = app(LeaveDayCalculator::class);
+
+    // Sun 2027-03-07 -> Sat 2027-03-13: 7 calendar days - 2 rest days (Fri/Sat) - 1 holiday = 4 working days
+    $days = $calculator->calculateDays(
+        $besut,
+        $annual,
+        CarbonImmutable::parse('2027-03-07'),
+        CarbonImmutable::parse('2027-03-13'),
+    );
+    expect($days)->toBe(4.0);
+
+    // Half-day on single working day (Sun 2027-03-07) -> 0.5 days
+    $halfDay = $calculator->calculateDays(
+        $besut,
+        $annual,
+        CarbonImmutable::parse('2027-03-07'),
+        CarbonImmutable::parse('2027-03-07'),
+        isHalfDay: true,
+    );
+    expect($halfDay)->toBe(0.5);
+
+    // Selecting only Friday/Saturday returns 0.0 working days
+    $weekendOnly = $calculator->calculateDays(
+        $besut,
+        $annual,
+        CarbonImmutable::parse('2027-03-12'),
+        CarbonImmutable::parse('2027-03-13'),
+    );
+    expect($weekendOnly)->toBe(0.0);
+});
+
+it('resolves service-year leave policies, audits manual balance adjustments, and carries forward year-end balances', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+
+    $employee = Employee::query()->create([
+        'full_name' => 'Senior Staff Leave',
+        'ic_no' => '860101-11-5001',
+        'gender' => Gender::Male,
+    ]);
+
+    // Joined 6+ years ago in 2020 -> >=5 service years tier = 20 annual leave days
+    $employment = Employment::query()->create([
+        'employee_id' => $employee->getKey(),
+        'staff_no' => 'PPKBESUT-LV-01',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2020-01-01',
+        'current_basic_salary_sen' => 350000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $entitlementService = app(LeaveEntitlementService::class);
+    $entitlementService->ensureYearEntitlements($employment, 2027);
+
+    /** @var LeaveType $annual */
+    $annual = LeaveType::query()->where('code', 'AL')->firstOrFail();
+    /** @var LeaveEntitlement $entitlement */
+    $entitlement = LeaveEntitlement::query()
+        ->where('employment_id', $employment->getKey())
+        ->where('leave_type_id', $annual->getKey())
+        ->where('year', 2027)
+        ->firstOrFail();
+
+    expect($entitlement->entitled_days)->toBe(20.0);
+    expect($entitlement->available_days)->toBe(20.0);
+
+    // Adjust balance by +2.0 days with audit log
+    $adjusted = $entitlementService->adjustBalance($entitlement, 2.0, 'Cuti Gantian Tambahan', $besutAdmin);
+    expect($adjusted->adjusted_days)->toBe(2.0);
+    expect($adjusted->available_days)->toBe(22.0);
+
+    $audit = LeaveBalanceAdjustment::query()->where('leave_entitlement_id', $entitlement->getKey())->first();
+    expect($audit)->not->toBeNull();
+    expect($audit->reason)->toBe('Cuti Gantian Tambahan');
+
+    // Year-end carry forward into 2028 capped at max_carry_forward_days = 5.0
+    $entitlementService->carryForwardYearEnd($besut, 2027, 2028);
+
+    /** @var LeaveEntitlement $nextYear */
+    $nextYear = LeaveEntitlement::query()
+        ->where('employment_id', $employment->getKey())
+        ->where('leave_type_id', $annual->getKey())
+        ->where('year', 2028)
+        ->firstOrFail();
+
+    expect($nextYear->carried_forward_days)->toBe(5.0);
+    expect($nextYear->available_days)->toBe(25.0);
+});
+
+it('enforces leave application lifecycle, overlaps, medical cert requirement, and balance updates', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+
+    $employee = Employee::query()->create([
+        'full_name' => 'Applicant Besut',
+        'ic_no' => '950505-11-5055',
+        'gender' => Gender::Female,
+    ]);
+    $employment = Employment::query()->create([
+        'employee_id' => $employee->getKey(),
+        'staff_no' => 'PPKBESUT-LV-02',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2025-01-01',
+        'current_basic_salary_sen' => 280000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    /** @var LeaveType $annual */
+    $annual = LeaveType::query()->where('code', 'AL')->firstOrFail();
+    /** @var LeaveType $mc */
+    $mc = LeaveType::query()->where('code', 'MC')->firstOrFail();
+
+    $appService = app(LeaveApplicationService::class);
+
+    // Medical leave requires supporting document
+    expect(fn () => $appService->submit(
+        employment: $employment,
+        leaveTypeId: $mc->getKey(),
+        startDate: CarbonImmutable::parse('2027-04-04'),
+        endDate: CarbonImmutable::parse('2027-04-04'),
+        reason: 'Demam',
+    ))->toThrow(LogicException::class);
+
+    // Submit 2 days Annual Leave (Sun 2027-04-04 to Mon 2027-04-05)
+    $app = $appService->submit(
+        employment: $employment,
+        leaveTypeId: $annual->getKey(),
+        startDate: CarbonImmutable::parse('2027-04-04'),
+        endDate: CarbonImmutable::parse('2027-04-05'),
+        reason: 'Cuti Keluarga',
+    );
+    expect($app->status)->toBe(LeaveStatus::Pending);
+    expect($app->days_count)->toBe(2.0);
+
+    /** @var LeaveEntitlement $ent */
+    $ent = LeaveEntitlement::query()
+        ->where('employment_id', $employment->getKey())
+        ->where('leave_type_id', $annual->getKey())
+        ->where('year', 2027)
+        ->firstOrFail();
+    expect($ent->pending_days)->toBe(2.0);
+    expect($ent->available_days)->toBe(14.0); // 16.0 - 2.0 pending
+
+    // Overlapping application throws
+    expect(fn () => $appService->submit(
+        employment: $employment,
+        leaveTypeId: $annual->getKey(),
+        startDate: CarbonImmutable::parse('2027-04-05'),
+        endDate: CarbonImmutable::parse('2027-04-06'),
+        reason: 'Bertindih',
+    ))->toThrow(LogicException::class);
+
+    // Approve -> moves 2.0 from pending_days to used_days
+    $approved = $appService->approve($app, $besutAdmin, 'Diluluskan');
+    expect($approved->status)->toBe(LeaveStatus::Approved);
+
+    $ent->refresh();
+    expect($ent->pending_days)->toBe(0.0);
+    expect($ent->used_days)->toBe(2.0);
+    expect($ent->available_days)->toBe(14.0);
+
+    // Cancel approved leave -> restores used_days back to 0.0
+    $cancelled = $appService->cancel($approved, $besutAdmin);
+    expect($cancelled->status)->toBe(LeaveStatus::Cancelled);
+    $ent->refresh();
+    expect($ent->used_days)->toBe(0.0);
+    expect($ent->available_days)->toBe(16.0);
+});
+
+it('deducts approved unpaid leave automatically in monthly payroll run', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+
+    $employee = Employee::query()->create(['full_name' => 'Unpaid Leave Worker', 'ic_no' => '930303-11-5033']);
+    $employment = Employment::query()->create([
+        'employee_id' => $employee->getKey(),
+        'staff_no' => 'PPKBESUT-UL-01',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 220000, // RM 2,200
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    /** @var LeaveType $unpaid */
+    $unpaid = LeaveType::query()->where('code', 'UL')->firstOrFail();
+
+    // May 2027: Apply 2 working days Unpaid Leave (Sun 2027-05-02 to Mon 2027-05-03; 2027-05-01 is Saturday rest day)
+    $appService = app(LeaveApplicationService::class);
+    $ulApp = $appService->submit(
+        employment: $employment,
+        leaveTypeId: $unpaid->getKey(),
+        startDate: CarbonImmutable::parse('2027-05-02'),
+        endDate: CarbonImmutable::parse('2027-05-03'),
+        reason: 'Cuti Tanpa Gaji Kecemasan',
+    );
+    $appService->approve($ulApp, $besutAdmin, 'Sah');
+
+    $run = PayrollRun::query()->create([
+        'year' => 2027,
+        'month' => 5,
+        'status' => PayrollStatus::Draft,
+    ]);
+
+    $computed = app(PayrollRunnerService::class)->compute($run);
+    /** @var PayrollItem $item */
+    $item = $computed->items()->with('lines')->where('employment_id', $employment->getKey())->firstOrFail();
+
+    $unpaidLine = $item->lines->firstWhere('code', 'UNPAID_LEAVE');
+    expect($unpaidLine)->not->toBeNull();
+    expect($unpaidLine->amount_sen)->toBeGreaterThan(0);
+    expect($item->other_deductions_sen)->toBeGreaterThanOrEqual($unpaidLine->amount_sen);
+});
+
+it('isolates PPN, PPK, and Staff access across leave management resources', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+    /** @var Employee $ownEmployee */
+    $ownEmployee = Employee::query()->where('user_id', $staffUser->getKey())->firstOrFail();
+    /** @var LeaveApplication $ownLeave */
+    $ownLeave = LeaveApplication::query()->where('employee_id', $ownEmployee->getKey())->firstOrFail();
+
+    // Create colleague leave application in Besut
+    $otherEmp = Employee::query()->create(['full_name' => 'Rakan Cuti Besut', 'ic_no' => '940909-11-5099']);
+    $otherEmployment = Employment::query()->create([
+        'employee_id' => $otherEmp->getKey(),
+        'staff_no' => 'PPKBESUT-LV-99',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2025-01-01',
+        'current_basic_salary_sen' => 250000,
+        'status' => EmploymentStatus::Active,
+    ]);
+    /** @var LeaveType $annual */
+    $annual = LeaveType::query()->where('code', 'AL')->firstOrFail();
+    $otherLeave = app(LeaveApplicationService::class)->submit(
+        employment: $otherEmployment,
+        leaveTypeId: $annual->getKey(),
+        startDate: CarbonImmutable::parse('2027-06-06'),
+        endDate: CarbonImmutable::parse('2027-06-06'),
+        reason: 'Cuti Rakan',
+    );
+
+    // PPN isolation vs PPK
+    $this->actingAs($hrPpn)->get("/admin/{$ppn->code}/leave-applications")->assertOk();
+    $this->actingAs($hrPpn)->get("/admin/{$besut->code}/leave-applications")->assertNotFound();
+
+    // Besut admin accesses Besut leave management, not PPN
+    $this->actingAs($besutAdmin)->get("/admin/{$besut->code}/leave-applications")->assertOk();
+    $this->actingAs($besutAdmin)->get("/admin/{$ppn->code}/leave-applications")->assertNotFound();
+
+    // Staff cannot access admin leave pages
+    $this->actingAs($staffUser)->get("/admin/{$besut->code}/leave-types")->assertForbidden();
+    $this->actingAs($staffUser)->get("/admin/{$besut->code}/leave-entitlements")->assertForbidden();
+    $this->actingAs($staffUser)->get("/admin/{$besut->code}/leave-applications")->assertForbidden();
+
+    // Staff CAN access My Leave & Leave Calendar, seeing ONLY own records
+    $this->actingAs($staffUser)->get("/admin/{$besut->code}/my-leaves")->assertOk();
+    $this->actingAs($staffUser)->get("/admin/{$besut->code}/leave-calendar")->assertOk();
+
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    Livewire::test(ListMyLeaves::class)
+        ->assertCanSeeTableRecords([$ownLeave])
+        ->assertCanNotSeeTableRecords([$otherLeave]);
+
+    // Admin leave entitlements defaults to Annual Leave (AL) tab so the table is clean (1 row per staff)
+    $this->actingAs($besutAdmin)->get("/admin/{$besut->code}/leave-entitlements")->assertOk();
+
+    /** @var LeaveType $mc */
+    $mc = LeaveType::query()->where('code', 'MC')->firstOrFail();
+    $alRecord = LeaveEntitlement::query()->where('leave_type_id', $annual->getKey())->where('year', (int) now()->year)->firstOrFail();
+    $mcRecord = LeaveEntitlement::query()->where('leave_type_id', $mc->getKey())->where('year', (int) now()->year)->firstOrFail();
+
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+    $this->actingAs($besutAdmin);
+
+    Livewire::test(ListLeaveEntitlements::class)
+        ->assertCanSeeTableRecords([$alRecord])
+        ->assertCanNotSeeTableRecords([$mcRecord])
+        ->set('activeTab', 'all')
+        ->assertCanSeeTableRecords([$alRecord, $mcRecord]);
+});

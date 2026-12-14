@@ -1,0 +1,533 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Pages;
+
+use App\Enums\BranchType;
+use App\Enums\EmploymentStatus;
+use App\Enums\LeaveStatus;
+use App\Enums\PayrollStatus;
+use App\Enums\SystemRole;
+use App\Enums\TransferStatus;
+use App\Filament\Resources\Activities\ActivityResource;
+use App\Filament\Resources\BranchTransfers\BranchTransferResource;
+use App\Filament\Resources\Employments\EmploymentResource;
+use App\Filament\Resources\LeaveApplications\LeaveApplicationResource;
+use App\Filament\Resources\MyClaims\MyClaimResource;
+use App\Filament\Resources\MyLeaves\MyLeaveResource;
+use App\Filament\Resources\MyOvertimes\MyOvertimeResource;
+use App\Filament\Resources\MyPayslips\MyPayslipResource;
+use App\Filament\Resources\Positions\PositionResource;
+use App\Models\Activity;
+use App\Models\Branch;
+use App\Models\BranchTransfer;
+use App\Models\Department;
+use App\Models\EmployeeDocument;
+use App\Models\Employment;
+use App\Models\EmploymentType;
+use App\Models\LeaveApplication;
+use App\Models\LeaveEntitlement;
+use App\Models\PayrollItem;
+use App\Models\Position;
+use App\Models\ServiceEvent;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Filament\Facades\Filament;
+use Filament\Pages\Dashboard as BaseDashboard;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\Auth;
+
+class Dashboard extends BaseDashboard
+{
+    protected string $view = 'filament.pages.dashboard';
+
+    public int $weekOffset = 0;
+
+    public function getHeading(): string|Htmlable|null
+    {
+        return null;
+    }
+
+    public function previousWeek(): void
+    {
+        $this->weekOffset--;
+    }
+
+    public function nextWeek(): void
+    {
+        $this->weekOffset++;
+    }
+
+    public function currentWeek(): void
+    {
+        $this->weekOffset = 0;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getViewData(): array
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        /** @var Branch|null $tenant */
+        $tenant = Filament::getTenant();
+
+        $now = CarbonImmutable::now('Asia/Kuala_Lumpur');
+        $isHqView = $user !== null
+            && $user->isStateWideUser()
+            && $tenant instanceof Branch
+            && $tenant->type === BranchType::PPN;
+
+        $isAdminView = $user !== null && ($user->isStateWideUser() || $user->hasRole([
+            SystemRole::HrPpn->value,
+            SystemRole::BranchAdmin->value,
+        ]));
+
+        $greetingKey = match (true) {
+            $now->hour < 12 => 'hrppn.dashboard.greeting_morning',
+            $now->hour < 18 => 'hrppn.dashboard.greeting_afternoon',
+            default => 'hrppn.dashboard.greeting_evening',
+        };
+
+        $greeting = __($greetingKey, ['name' => $user !== null ? $user->name : '']);
+        $roleLabel = $this->resolveUserRoleLabel($user, $tenant instanceof Branch ? $tenant : null);
+
+        $weekStart = $now->startOfWeek()->addWeeks($this->weekOffset);
+        $weekEnd = $weekStart->endOfWeek();
+        $weekendDays = $tenant instanceof Branch ? $tenant->weekend_days : ['friday', 'saturday'];
+
+        $calendarDays = $this->buildCalendarDays($weekStart, $weekendDays, $isHqView, $isAdminView);
+
+        if (! $isAdminView) {
+            $linkedEmployment = $user !== null
+                ? Employment::query()
+                    ->with(['employee', 'department', 'position', 'employmentType'])
+                    ->where('is_archived', false)
+                    ->whereHas('employee', fn ($q) => $q->where('user_id', $user->getKey()))
+                    ->first()
+                : null;
+
+            $latestPayslip = $user !== null
+                ? PayrollItem::query()
+                    ->withoutGlobalScope('branch')
+                    ->with(['payrollRun', 'branch'])
+                    ->whereHas('employee', fn ($q) => $q->where('user_id', $user->getKey()))
+                    ->whereHas('payrollRun', fn ($q) => $q->whereIn('status', [
+                        PayrollStatus::Approved->value,
+                        PayrollStatus::Locked->value,
+                    ]))
+                    ->orderByDesc('id')
+                    ->first()
+                : null;
+
+            $annualLeaveEntitlement = $linkedEmployment !== null
+                ? LeaveEntitlement::query()
+                    ->withoutGlobalScope('branch')
+                    ->where('employment_id', $linkedEmployment->getKey())
+                    ->where('year', $now->year)
+                    ->whereHas('leaveType', fn ($q) => $q->where('code', 'AL'))
+                    ->first()
+                : null;
+
+            return [
+                'isAdminView' => false,
+                'isHqView' => false,
+                'greeting' => $greeting,
+                'roleLabel' => $roleLabel,
+                'tenant' => $tenant,
+                'now' => $now,
+                'weekStart' => $weekStart,
+                'weekEnd' => $weekEnd,
+                'calendarDays' => $calendarDays,
+                'linkedEmployment' => $linkedEmployment,
+                'latestPayslip' => $latestPayslip,
+                'latestPayslipPrintUrl' => $latestPayslip !== null ? route('payroll.payslip.print', $latestPayslip) : null,
+                'myPayslipsUrl' => MyPayslipResource::getUrl('index'),
+                'annualLeaveAvailable' => $annualLeaveEntitlement?->available_days,
+                'myLeavesUrl' => MyLeaveResource::getUrl('index'),
+                'applyLeaveUrl' => MyLeaveResource::getUrl('create'),
+                'myProfileUrl' => MyProfile::getUrl(),
+                'myOvertimesUrl' => MyOvertimeResource::getUrl('index'),
+                'myClaimsUrl' => MyClaimResource::getUrl('index'),
+                'myAttendanceUrl' => MyAttendance::getUrl(),
+                'myTp1Url' => MyTp1::getUrl(),
+                'isSupervisor' => SupervisorApprovals::canAccess(),
+                'supervisorApprovalsUrl' => SupervisorApprovals::canAccess() ? SupervisorApprovals::getUrl() : null,
+            ];
+        }
+
+        // 1. Total Staff & Vertical Bar Chart (by PPK in HQ view, or by Department in PPK view)
+        $employmentBaseQuery = Employment::query()->where('is_archived', false);
+        if ($isHqView) {
+            $employmentBaseQuery->withoutGlobalScope('branch');
+        }
+
+        $totalEmployments = (clone $employmentBaseQuery)->count();
+        $activeStaffCount = (clone $employmentBaseQuery)->where('status', EmploymentStatus::Active->value)->count();
+        $unpaidLeaveCount = (clone $employmentBaseQuery)->where('status', EmploymentStatus::UnpaidLeave->value)->count();
+        $otherStatusCount = max(0, $totalEmployments - $activeStaffCount - $unpaidLeaveCount);
+
+        $barData = $this->buildStaffBreakdownBars($isHqView);
+        $maxBarValue = max(1, (int) collect($barData)->max('count'));
+
+        // 2. Positions & Employment Type Breakdown
+        $positionQuery = Position::query()->where('is_active', true);
+        if ($isHqView) {
+            $positionQuery->withoutGlobalScope('branch');
+        }
+        $approvedHeadcount = (int) $positionQuery->sum('approved_headcount');
+        $filledHeadcount = (clone $employmentBaseQuery)
+            ->where('status', EmploymentStatus::Active->value)
+            ->whereNotNull('position_id')
+            ->count();
+
+        $headcountPct = $approvedHeadcount > 0
+            ? (int) min(100, round(($filledHeadcount / $approvedHeadcount) * 100))
+            : 0;
+        $activeRatePct = $totalEmployments > 0
+            ? (int) min(100, round(($activeStaffCount / $totalEmployments) * 100))
+            : 0;
+
+        $employmentTypeBreakdown = $this->buildEmploymentTypeBreakdown($isHqView);
+
+        // 3. Recent Events / Audit Feed
+        $recentItems = $this->buildRecentItems($isHqView);
+
+        // 4. Pending Transfers & Upcoming Alerts
+        $alerts = $this->buildPendingAndAlerts($isHqView);
+
+        return [
+            'isAdminView' => true,
+            'isHqView' => $isHqView,
+            'greeting' => $greeting,
+            'roleLabel' => $roleLabel,
+            'tenant' => $tenant,
+            'now' => $now,
+            'totalStaff' => $activeStaffCount,
+            'totalEmployments' => $totalEmployments,
+            'unpaidLeaveCount' => $unpaidLeaveCount,
+            'otherStatusCount' => $otherStatusCount,
+            'barData' => $barData,
+            'maxBarValue' => $maxBarValue,
+            'approvedHeadcount' => $approvedHeadcount,
+            'filledHeadcount' => $filledHeadcount,
+            'headcountPct' => $headcountPct,
+            'activeRatePct' => $activeRatePct,
+            'employmentTypeBreakdown' => $employmentTypeBreakdown,
+            'recentItems' => $recentItems,
+            'weekStart' => $weekStart,
+            'weekEnd' => $weekEnd,
+            'calendarDays' => $calendarDays,
+            'alerts' => $alerts,
+            'employmentsUrl' => EmploymentResource::getUrl('index'),
+            'positionsUrl' => PositionResource::getUrl('index'),
+            'activitiesUrl' => ActivityResource::getUrl('index'),
+            'transfersUrl' => BranchTransferResource::getUrl('index'),
+        ];
+    }
+
+    protected function resolveUserRoleLabel(?User $user, ?Branch $tenant): string
+    {
+        if ($user === null) {
+            return '';
+        }
+
+        $roleName = $user->getRoleNames()->first();
+        if (is_string($roleName)) {
+            return SystemRole::tryFrom($roleName)?->getLabel() ?? $roleName;
+        }
+
+        if ($user->isSuperAdmin()) {
+            return SystemRole::SuperAdmin->getLabel();
+        }
+
+        if ($user->isStateWideUser()) {
+            return SystemRole::HrPpn->getLabel();
+        }
+
+        return $tenant !== null ? SystemRole::Staff->getLabel() : '';
+    }
+
+    /**
+     * @return list<array{label: string, short: string, count: int}>
+     */
+    protected function buildStaffBreakdownBars(bool $isHqView): array
+    {
+        if ($isHqView) {
+            $counts = Employment::query()
+                ->withoutGlobalScope('branch')
+                ->where('is_archived', false)
+                ->where('status', EmploymentStatus::Active->value)
+                ->selectRaw('branch_id, count(*) as aggregate')
+                ->groupBy('branch_id')
+                ->pluck('aggregate', 'branch_id');
+
+            return Branch::query()
+                ->where('is_active', true)
+                ->orderByRaw("CASE WHEN type = 'PPN' THEN 0 ELSE 1 END")
+                ->orderBy('code')
+                ->get()
+                ->map(fn (Branch $branch): array => [
+                    'label' => $branch->name,
+                    'short' => $branch->code,
+                    'count' => (int) ($counts[$branch->getKey()] ?? 0),
+                ])
+                ->all();
+        }
+
+        $counts = Employment::query()
+            ->where('is_archived', false)
+            ->where('status', EmploymentStatus::Active->value)
+            ->selectRaw('department_id, count(*) as aggregate')
+            ->groupBy('department_id')
+            ->pluck('aggregate', 'department_id');
+
+        return Department::query()
+            ->where('is_active', true)
+            ->orderBy('code')
+            ->get()
+            ->map(fn (Department $department): array => [
+                'label' => $department->localized_name,
+                'short' => $department->code,
+                'count' => (int) ($counts[$department->getKey()] ?? 0),
+            ])
+            ->all();
+    }
+
+    /**
+     * @return list<array{label: string, count: int}>
+     */
+    protected function buildEmploymentTypeBreakdown(bool $isHqView): array
+    {
+        $query = Employment::query()
+            ->where('is_archived', false)
+            ->where('status', EmploymentStatus::Active->value);
+
+        if ($isHqView) {
+            $query->withoutGlobalScope('branch');
+        }
+
+        $counts = $query
+            ->selectRaw('employment_type_id, count(*) as aggregate')
+            ->groupBy('employment_type_id')
+            ->pluck('aggregate', 'employment_type_id');
+
+        return EmploymentType::query()
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->get()
+            ->map(fn (EmploymentType $type): array => [
+                'label' => $type->localized_name,
+                'count' => (int) ($counts[$type->getKey()] ?? 0),
+            ])
+            ->all();
+    }
+
+    /**
+     * @return list<array{month: string, day: string, year: string, title: string, subtitle: string}>
+     */
+    protected function buildRecentItems(bool $isHqView): array
+    {
+        $eventQuery = ServiceEvent::query()
+            ->with(['employee', 'employment'])
+            ->latest('event_date')
+            ->latest('id')
+            ->limit(5);
+
+        if ($isHqView) {
+            $eventQuery->withoutGlobalScope('branch');
+        }
+
+        $events = $eventQuery->get();
+
+        if ($events->isNotEmpty()) {
+            return $events->map(fn (ServiceEvent $event): array => [
+                'month' => strtoupper($event->event_date->locale(app()->getLocale())->shortMonthName),
+                'day' => $event->event_date->format('d'),
+                'year' => $event->event_date->format('Y'),
+                'title' => $event->title,
+                'subtitle' => trim(($event->employee->full_name ?? '').' • '.($event->employment->staff_no ?? '')),
+            ])->all();
+        }
+
+        $activityQuery = Activity::query()
+            ->with('causer')
+            ->latest('id')
+            ->limit(5);
+
+        if ($isHqView) {
+            $activityQuery->withoutGlobalScope('branch');
+        }
+
+        $items = [];
+        foreach ($activityQuery->get() as $activity) {
+            $createdAt = $activity->created_at ?? now();
+            $causer = $activity->causer;
+
+            $items[] = [
+                'month' => strtoupper($createdAt->locale(app()->getLocale())->shortMonthName),
+                'day' => $createdAt->format('d'),
+                'year' => $createdAt->format('Y'),
+                'title' => (string) $activity->description,
+                'subtitle' => $causer instanceof User ? $causer->name : 'System',
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * @param  array<int, string>  $weekendDays
+     * @return list<array{date: CarbonImmutable, isToday: bool, isRestDay: bool, events: list<array{label: string, color: string}>}>
+     */
+    protected function buildCalendarDays(CarbonImmutable $weekStart, array $weekendDays, bool $isHqView, bool $isAdminView): array
+    {
+        $weekEnd = $weekStart->endOfWeek();
+        $todayString = CarbonImmutable::now('Asia/Kuala_Lumpur')->toDateString();
+
+        /** @var array<string, list<array{label: string, color: string}>> $eventsByDate */
+        $eventsByDate = [];
+
+        if ($isAdminView) {
+            $milestoneQuery = Employment::query()
+                ->with('employee')
+                ->where('is_archived', false)
+                ->where(function ($q) use ($weekStart, $weekEnd): void {
+                    $q->whereBetween('probation_ends_at', [$weekStart->toDateString(), $weekEnd->toDateString()])
+                        ->orWhereBetween('contract_ends_at', [$weekStart->toDateString(), $weekEnd->toDateString()])
+                        ->orWhereBetween('retirement_date', [$weekStart->toDateString(), $weekEnd->toDateString()]);
+                });
+
+            if ($isHqView) {
+                $milestoneQuery->withoutGlobalScope('branch');
+            }
+
+            foreach ($milestoneQuery->get() as $emp) {
+                $name = $emp->employee->full_name ?? $emp->staff_no;
+
+                if ($emp->probation_ends_at !== null && $emp->probation_ends_at->between($weekStart, $weekEnd)) {
+                    $eventsByDate[$emp->probation_ends_at->toDateString()][] = [
+                        'label' => $name.' ('.__('hrppn.dashboard.probation_end_label').')',
+                        'color' => 'navy',
+                    ];
+                }
+                if ($emp->contract_ends_at !== null && $emp->contract_ends_at->between($weekStart, $weekEnd)) {
+                    $eventsByDate[$emp->contract_ends_at->toDateString()][] = [
+                        'label' => $name.' ('.__('hrppn.dashboard.contract_end_label').')',
+                        'color' => 'accent',
+                    ];
+                }
+                if ($emp->retirement_date !== null && $emp->retirement_date->between($weekStart, $weekEnd)) {
+                    $eventsByDate[$emp->retirement_date->toDateString()][] = [
+                        'label' => $name.' ('.__('hrppn.dashboard.retirement_label').')',
+                        'color' => 'teal',
+                    ];
+                }
+            }
+
+            $transferQuery = BranchTransfer::query()
+                ->with(['employee', 'toBranch'])
+                ->whereBetween('effective_date', [$weekStart->toDateString(), $weekEnd->toDateString()]);
+
+            if ($isHqView) {
+                $transferQuery->withoutGlobalScope('branch');
+            }
+
+            foreach ($transferQuery->get() as $transfer) {
+                $eventsByDate[$transfer->effective_date->toDateString()][] = [
+                    'label' => ($transfer->employee->full_name ?? '').' → '.($transfer->toBranch->code ?? ''),
+                    'color' => 'cobalt',
+                ];
+            }
+        }
+
+        $days = [];
+        for ($i = 0; $i < 7; $i++) {
+            $day = $weekStart->addDays($i);
+            $daySlug = strtolower($day->englishDayOfWeek);
+            $dateKey = $day->toDateString();
+
+            $days[] = [
+                'date' => $day,
+                'isToday' => $dateKey === $todayString,
+                'isRestDay' => in_array($daySlug, $weekendDays, true),
+                'events' => $eventsByDate[$dateKey] ?? [],
+            ];
+        }
+
+        return $days;
+    }
+
+    /**
+     * @return list<array{name: string, detail: string, date: string, badge: string, url: string}>
+     */
+    protected function buildPendingAndAlerts(bool $isHqView): array
+    {
+        $alerts = [];
+
+        $transferQuery = BranchTransfer::query()
+            ->with(['employee', 'toBranch'])
+            ->where('status', TransferStatus::Pending->value)
+            ->latest('id')
+            ->limit(4);
+
+        if ($isHqView) {
+            $transferQuery->withoutGlobalScope('branch');
+        }
+
+        foreach ($transferQuery->get() as $transfer) {
+            $alerts[] = [
+                'name' => $transfer->employee->full_name ?? '-',
+                'detail' => __('hrppn.dashboard.pending_transfer_label', ['branch' => $transfer->toBranch->code ?? '-']),
+                'date' => $transfer->effective_date->format('d M Y'),
+                'badge' => 'warning',
+                'url' => BranchTransferResource::getUrl('index'),
+            ];
+        }
+
+        $leaveQuery = LeaveApplication::query()
+            ->with(['employee', 'leaveType'])
+            ->where('status', LeaveStatus::Pending->value)
+            ->latest('applied_at')
+            ->limit(4);
+
+        if ($isHqView) {
+            $leaveQuery->withoutGlobalScope('branch');
+        }
+
+        foreach ($leaveQuery->get() as $leaveApp) {
+            $alerts[] = [
+                'name' => $leaveApp->employee->full_name ?? '-',
+                'detail' => __('hrppn.dashboard.pending_leave_label', ['days' => number_format($leaveApp->days_count, 1)]),
+                'date' => $leaveApp->start_date->format('d M Y'),
+                'badge' => 'warning',
+                'url' => LeaveApplicationResource::getUrl('index'),
+            ];
+        }
+
+        $docQuery = EmployeeDocument::query()
+            ->with('employee')
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '<=', now()->addDays(30)->toDateString())
+            ->orderBy('expires_at')
+            ->limit(4);
+
+        if ($isHqView) {
+            $docQuery->withoutGlobalScope('branch');
+        }
+
+        foreach ($docQuery->get() as $doc) {
+            $alerts[] = [
+                'name' => $doc->employee->full_name ?? '-',
+                'detail' => __('hrppn.dashboard.expiring_doc_label', ['title' => $doc->title]),
+                'date' => $doc->expires_at?->format('d M Y') ?? '-',
+                'badge' => 'danger',
+                'url' => EmploymentResource::getUrl('index'),
+            ];
+        }
+
+        return array_slice($alerts, 0, 5);
+    }
+}

@@ -11,11 +11,7 @@ enum SystemRole: string implements HasLabel
     case SuperAdmin = 'super_admin';
     case HrPpn = 'hr_ppn';
     case BranchAdmin = 'branch_admin';
-    case PayrollOfficer = 'payroll_officer';
-    case BranchApprover = 'branch_approver';
-    case Supervisor = 'supervisor';
     case Staff = 'staff';
-    case Auditor = 'auditor';
 
     public function getLabel(): string
     {
@@ -33,12 +29,12 @@ enum SystemRole: string implements HasLabel
 
     public function isStateWide(): bool
     {
-        return in_array($this, [self::SuperAdmin, self::HrPpn], true);
+        return $this === self::SuperAdmin;
     }
 
     public function isReadOnly(): bool
     {
-        return $this === self::Auditor;
+        return $this === self::Staff;
     }
 
     /**

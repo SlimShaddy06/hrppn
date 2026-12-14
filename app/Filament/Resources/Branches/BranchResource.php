@@ -169,6 +169,22 @@ class BranchResource extends Resource
                             ->columns(4)
                             ->required()
                             ->columnSpanFull(),
+
+                        TextInput::make('latitude')
+                            ->label(__('hrppn.resources.branch.fields.latitude'))
+                            ->numeric()
+                            ->step(0.000001),
+
+                        TextInput::make('longitude')
+                            ->label(__('hrppn.resources.branch.fields.longitude'))
+                            ->numeric()
+                            ->step(0.000001),
+
+                        TextInput::make('geofence_radius_meters')
+                            ->label(__('hrppn.resources.branch.fields.geofence_radius_meters'))
+                            ->numeric()
+                            ->minValue(50)
+                            ->default(200),
                     ]),
             ]);
     }

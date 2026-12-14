@@ -24,7 +24,7 @@ class EmploymentFactory extends Factory
         return [
             'employee_id' => Employee::factory(),
             'branch_id' => Branch::factory(),
-            'staff_no' => strtoupper(fake()->unique()->bothify('PPK-####')),
+            'staff_no' => strtoupper(fake()->unique()->bothify('PPK????-####')),
             'employment_type_id' => fn (): int => (int) (EmploymentType::query()->value('id') ?? 1),
             'joined_at' => now()->toDateString(),
             'current_basic_salary_sen' => 250000,

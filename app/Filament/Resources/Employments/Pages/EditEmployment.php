@@ -177,6 +177,7 @@ class EditEmployment extends EditRecord
 
         $data['current_basic_salary_rm'] = MoneyHelper::toRinggitString($record->current_basic_salary_sen);
         $data['employee_data'] = [
+            'photo_path' => $employee->photo_path,
             'full_name' => $employee->full_name,
             'ic_no' => $employee->ic_no,
             'passport_no' => $employee->passport_no,

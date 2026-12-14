@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\Login;
-use App\Filament\Widgets\PhaseOneOverviewWidget;
+use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\EnforceSessionTimeout;
 use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\SetBranchContext;
@@ -18,12 +18,11 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\Support\Enums\Width;
 use Filament\View\PanelsRenderHook;
-use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -54,17 +53,22 @@ class AdminPanelProvider extends PanelProvider
                 SetBranchContext::class,
             ], isPersistent: true)
             ->colors([
-                'primary' => Color::hex('#15803D'),
-                'warning' => Color::hex('#CA8A04'),
+                'primary' => Color::hex('#0665d0'),
+                'warning' => Color::Amber,
                 'gray' => Color::Slate,
             ])
-            ->font('Plus Jakarta Sans')
+            ->font('Inter')
             ->darkMode(true)
+            ->maxContentWidth(Width::Full)
             ->sidebarCollapsibleOnDesktop()
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->navigationGroups([
                 NavigationGroup::make()
                     ->label(fn (): string => __('hrppn.nav.groups.hr')),
+                NavigationGroup::make()
+                    ->label(fn (): string => __('hrppn.nav.groups.leave')),
+                NavigationGroup::make()
+                    ->label(fn (): string => __('hrppn.nav.groups.payroll')),
                 NavigationGroup::make()
                     ->label(fn (): string => __('hrppn.nav.groups.organization')),
                 NavigationGroup::make()
@@ -78,10 +82,6 @@ class AdminPanelProvider extends PanelProvider
                 Dashboard::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
-            ->widgets([
-                AccountWidget::class,
-                PhaseOneOverviewWidget::class,
-            ])
             ->plugins([
                 FilamentShieldPlugin::make()
                     ->scopeToTenant(false)

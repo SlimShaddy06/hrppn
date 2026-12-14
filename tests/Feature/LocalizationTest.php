@@ -22,9 +22,9 @@ beforeEach(function (): void {
 
 it('defaults to Bahasa Melayu and switches cleanly between BM and EN', function (): void {
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     /** @var User $user */
-    $user = User::query()->where('email', 'payroll.bst@ppnt.test')->firstOrFail();
+    $user = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
 
     expect($user->locale)->toBe('ms');
 
@@ -89,9 +89,9 @@ it('renders Phase 1 and Phase 2 Filament pages in English without leftover Malay
     ]);
 
     /** @var Branch $besut */
-    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     /** @var User $besutAdmin */
-    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
     $besutAdmin->forceFill([
         'app_authentication_secret' => 'JBSWY3DPEHPK3PXP',
         'locale' => 'en',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Users;
 
+use App\Enums\BranchType;
 use App\Enums\SystemRole;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
@@ -119,13 +120,17 @@ class UserResource extends Resource
                             ->options(function (): array {
                                 /** @var User|null $actor */
                                 $actor = Auth::user();
+                                $tenant = Filament::getTenant();
                                 $options = SystemRole::options();
 
-                                if ($actor === null || ! $actor->isStateWideUser()) {
-                                    unset(
-                                        $options[SystemRole::SuperAdmin->value],
-                                        $options[SystemRole::HrPpn->value],
-                                    );
+                                if ($actor === null || ! $actor->isSuperAdmin()) {
+                                    unset($options[SystemRole::SuperAdmin->value]);
+
+                                    if ($tenant instanceof Branch && $tenant->type === BranchType::PPN) {
+                                        unset($options[SystemRole::BranchAdmin->value]);
+                                    } else {
+                                        unset($options[SystemRole::HrPpn->value]);
+                                    }
                                 }
 
                                 return $options;
@@ -182,6 +187,11 @@ class UserResource extends Resource
                     ->label(__('hrppn.resources.user.fields.email'))
                     ->searchable()
                     ->sortable(),
+
+                TextColumn::make('branches.code')
+                    ->label(__('hrppn.resources.user.fields.branches'))
+                    ->badge()
+                    ->color('gray'),
 
                 TextColumn::make('roles.name')
                     ->label(__('hrppn.resources.user.fields.role'))

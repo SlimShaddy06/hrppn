@@ -4,7 +4,7 @@ return [
     'name' => 'HRPPN',
 
     'organization' => [
-        'parent_code' => 'PPNT',
+        'parent_code' => 'PPN',
         'state_code' => 'TRG',
         'default_weekend_days' => ['friday', 'saturday'],
     ],

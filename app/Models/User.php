@@ -173,10 +173,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     public function isStateWideUser(): bool
     {
-        return $this->hasAnyBranchRole([
-            SystemRole::SuperAdmin->value,
-            SystemRole::HrPpn->value,
-        ]);
+        return $this->isSuperAdmin();
     }
 
     public function requiresTwoFactorAuthentication(): bool
