@@ -44,15 +44,17 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
 fi
 
 if [ "${AUTO_SEED_EMPTY:-true}" = "true" ]; then
-    user_count=$(php -r '
+    needs_seed=$(php -r '
         require "vendor/autoload.php";
         $app = require "bootstrap/app.php";
         $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-        echo \App\Models\User::query()->count();
-    ' 2>/dev/null || echo "1")
+        $missing = \App\Models\Employee::query()->count() === 0
+            || \App\Models\LetterTemplate::query()->count() === 0;
+        echo $missing ? "1" : "0";
+    ' 2>/dev/null || echo "0")
 
-    if [ "$user_count" = "0" ]; then
-        echo "Empty database detected. Running initial db:seed..."
+    if [ "$needs_seed" = "1" ]; then
+        echo "Incomplete or empty HR data detected. Running db:seed..."
         php artisan db:seed --force --no-interaction
     fi
 fi
