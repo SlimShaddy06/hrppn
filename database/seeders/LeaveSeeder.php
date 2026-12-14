@@ -13,18 +13,19 @@ use App\Models\LeavePolicy;
 use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\Leave\LeaveApplicationService;
-use App\Services\Leave\LeaveEntitlementService;
 use App\Support\BranchContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Collection;
 
 class LeaveSeeder extends Seeder
 {
     public function run(): void
     {
-        $entitlementService = app(LeaveEntitlementService::class);
         $applicationService = app(LeaveApplicationService::class);
         $year = (int) now()->year;
+        $yearEnd = CarbonImmutable::createFromDate($year, 12, 31);
+        $now = now()->toDateTimeString();
 
         $branches = Branch::query()->where('is_active', true)->get();
 
@@ -197,22 +198,76 @@ class LeaveSeeder extends Seeder
                 ->where('status', EmploymentStatus::Active->value)
                 ->get();
 
-            foreach ($employments as $employment) {
-                $entitlementService->ensureYearEntitlements($employment, $year);
+            /** @var Collection<int, LeaveType> $branchLeaveTypes */
+            $branchLeaveTypes = LeaveType::query()
+                ->withoutGlobalScope('branch')
+                ->where('branch_id', $branch->getKey())
+                ->where('is_active', true)
+                ->get();
 
-                if (isset($ppnQuotas[$employment->staff_no])) {
-                    $quota = $ppnQuotas[$employment->staff_no];
-                    LeaveEntitlement::query()
-                        ->withoutGlobalScope('branch')
-                        ->where('employment_id', $employment->getKey())
-                        ->where('leave_type_id', $annual->getKey())
-                        ->where('year', $year)
-                        ->update([
-                            'entitled_days' => (float) $quota['entitled_days'],
-                            'used_days' => (float) $quota['used_days'],
-                            'pending_days' => 0.0,
-                        ]);
+            /** @var Collection<int, Collection<int, LeavePolicy>> $policiesByType */
+            $policiesByType = LeavePolicy::query()
+                ->withoutGlobalScope('branch')
+                ->where('branch_id', $branch->getKey())
+                ->where('is_active', true)
+                ->get()
+                ->groupBy('leave_type_id');
+
+            /** @var list<array<string, mixed>> $upsertRows */
+            $upsertRows = [];
+
+            foreach ($employments as $employment) {
+                $serviceYears = $employment->joined_at->lt($yearEnd)
+                    ? (int) $employment->joined_at->diffInYears($yearEnd)
+                    : 0;
+                $employeeGender = $employment->employee->gender?->value;
+
+                foreach ($branchLeaveTypes as $leaveType) {
+                    if ($leaveType->gender_restriction !== null && $leaveType->gender_restriction !== $employeeGender) {
+                        continue;
+                    }
+
+                    $entitledDays = $this->resolvePolicyDays(
+                        employment: $employment,
+                        leaveType: $leaveType,
+                        policies: $policiesByType->get($leaveType->getKey(), collect()),
+                        year: $year,
+                        serviceYears: $serviceYears,
+                    );
+                    $usedDays = 0.0;
+
+                    if ($leaveType->code === 'AL' && isset($ppnQuotas[$employment->staff_no])) {
+                        $quota = $ppnQuotas[$employment->staff_no];
+                        $entitledDays = (float) $quota['entitled_days'];
+                        $usedDays = (float) $quota['used_days'];
+                    }
+
+                    $upsertRows[] = [
+                        'branch_id' => $branch->getKey(),
+                        'employment_id' => $employment->getKey(),
+                        'leave_type_id' => $leaveType->getKey(),
+                        'year' => $year,
+                        'entitled_days' => $entitledDays,
+                        'carried_forward_days' => 0.0,
+                        'adjusted_days' => 0.0,
+                        'used_days' => $usedDays,
+                        'pending_days' => 0.0,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
                 }
+            }
+
+            $updateColumns = $branch->code === 'PPN'
+                ? ['entitled_days', 'used_days', 'pending_days', 'updated_at']
+                : ['entitled_days', 'updated_at'];
+
+            foreach (array_chunk($upsertRows, 500) as $chunk) {
+                LeaveEntitlement::query()->upsert(
+                    $chunk,
+                    ['employment_id', 'leave_type_id', 'year'],
+                    $updateColumns,
+                );
             }
 
             if ($branch->code === 'PPN') {
@@ -246,5 +301,47 @@ class LeaveSeeder extends Seeder
         }
 
         app(BranchContext::class)->clear();
+    }
+
+    /**
+     * @param  Collection<int, LeavePolicy>  $policies
+     */
+    private function resolvePolicyDays(
+        Employment $employment,
+        LeaveType $leaveType,
+        Collection $policies,
+        int $year,
+        int $serviceYears,
+    ): float {
+        $eligible = $policies->filter(function (LeavePolicy $policy) use ($employment, $serviceYears): bool {
+            if ($policy->min_service_years > $serviceYears) {
+                return false;
+            }
+            if ($policy->max_service_years !== null && $policy->max_service_years < $serviceYears) {
+                return false;
+            }
+
+            return $policy->employment_type_id === null
+                || $policy->employment_type_id === $employment->employment_type_id;
+        });
+
+        /** @var LeavePolicy|null $matchedPolicy */
+        $matchedPolicy = $eligible->first(
+            fn (LeavePolicy $policy): bool => $policy->employment_type_id === $employment->employment_type_id
+        ) ?? $eligible->first();
+
+        if ($matchedPolicy === null) {
+            return (float) $leaveType->default_days;
+        }
+
+        $days = (float) $matchedPolicy->annual_days;
+
+        if ($matchedPolicy->prorate_new_joiner && $employment->joined_at->year === $year && $days > 0) {
+            $remainingMonths = max(1, 13 - $employment->joined_at->month);
+
+            return round((($days * $remainingMonths) / 12) * 2) / 2;
+        }
+
+        return $days;
     }
 }

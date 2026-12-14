@@ -46,19 +46,24 @@ class EmployeeSeeder extends Seeder
 
         $recordServiceEvent = app(RecordServiceEventAction::class);
 
-        foreach ($branches as $branch) {
-            app(BranchContext::class)->setBranch($branch);
+        activity()->disableLogging();
 
-            if ($branch->code === 'PPN') {
-                $this->seedPpnEmployees($branch, $employmentTypes, $recordServiceEvent);
+        try {
+            foreach ($branches as $branch) {
+                app(BranchContext::class)->setBranch($branch);
 
-                continue;
+                if ($branch->code === 'PPN') {
+                    $this->seedPpnEmployees($branch, $employmentTypes, $recordServiceEvent);
+
+                    continue;
+                }
+
+                $this->seedPpkEmployees($branch, $employmentTypes, $recordServiceEvent);
             }
-
-            $this->seedPpkEmployees($branch, $employmentTypes, $recordServiceEvent);
+        } finally {
+            app(BranchContext::class)->clear();
+            activity()->enableLogging();
         }
-
-        app(BranchContext::class)->clear();
     }
 
     /**
