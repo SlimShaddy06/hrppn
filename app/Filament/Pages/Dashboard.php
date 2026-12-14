@@ -146,7 +146,7 @@ class Dashboard extends BaseDashboard
         /** @var User|null $user */
         $user = Auth::user();
 
-        return $user !== null && ($user->isStateWideUser() || $user->hasAnyBranchRole([SystemRole::HrPpn->value]));
+        return $user !== null && $user->isStateWideUser();
     }
 
     protected function isCurrentUserAdmin(): bool

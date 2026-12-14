@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\CalendarEvents\Pages;
 
-use App\Enums\SystemRole;
 use App\Filament\Resources\CalendarEvents\CalendarEventResource;
 use App\Models\CalendarEvent;
 use App\Models\User;
@@ -33,7 +32,7 @@ class EditCalendarEvent extends EditRecord
         $isGlobal = (bool) ($data['is_global'] ?? false);
         unset($data['is_global']);
 
-        if ($user !== null && ($user->isStateWideUser() || $user->hasAnyBranchRole([SystemRole::HrPpn->value]))) {
+        if ($user !== null && $user->isStateWideUser()) {
             $existingBranchId = $this->record instanceof CalendarEvent
                 ? $this->record->branch_id
                 : null;

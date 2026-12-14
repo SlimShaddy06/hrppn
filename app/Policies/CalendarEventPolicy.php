@@ -25,7 +25,7 @@ class CalendarEventPolicy
             return false;
         }
 
-        if ($event->branch_id === null || $this->canManageGlobal($user)) {
+        if ($event->branch_id === null || $user->isStateWideUser()) {
             return true;
         }
 
@@ -44,10 +44,10 @@ class CalendarEventPolicy
         }
 
         if ($event->branch_id === null) {
-            return $this->canManageGlobal($user);
+            return $user->isStateWideUser();
         }
 
-        if ($this->canManageGlobal($user)) {
+        if ($user->isStateWideUser()) {
             return true;
         }
 
@@ -57,11 +57,6 @@ class CalendarEventPolicy
     public function delete(User $user, CalendarEvent $event): bool
     {
         return $this->update($user, $event);
-    }
-
-    private function canManageGlobal(User $user): bool
-    {
-        return $user->isStateWideUser() || $user->hasAnyBranchRole([SystemRole::HrPpn->value]);
     }
 
     private function isAdminRole(User $user): bool

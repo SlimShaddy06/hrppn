@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\CalendarEvents\Pages;
 
-use App\Enums\SystemRole;
 use App\Filament\Resources\CalendarEvents\CalendarEventResource;
 use App\Models\User;
 use App\Support\BranchContext;
@@ -26,8 +25,7 @@ class CreateCalendarEvent extends CreateRecord
         $isGlobal = (bool) ($data['is_global'] ?? false);
         unset($data['is_global']);
 
-        $canGlobal = $user !== null && ($user->isStateWideUser() || $user->hasAnyBranchRole([SystemRole::HrPpn->value]));
-        $data['branch_id'] = ($isGlobal && $canGlobal)
+        $data['branch_id'] = ($isGlobal && $user !== null && $user->isStateWideUser())
             ? null
             : app(BranchContext::class)->id();
 

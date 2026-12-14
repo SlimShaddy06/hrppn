@@ -68,7 +68,7 @@ class CalendarEventResource extends Resource
         /** @var User|null $user */
         $user = Auth::user();
 
-        if ($user !== null && ($user->isStateWideUser() || $user->hasAnyBranchRole([SystemRole::HrPpn->value])) && app(BranchContext::class)->branch()?->code === 'PPN') {
+        if ($user !== null && $user->isStateWideUser() && app(BranchContext::class)->branch()?->code === 'PPN') {
             return CalendarEvent::query();
         }
 
@@ -115,7 +115,7 @@ class CalendarEventResource extends Resource
                                 /** @var User|null $authUser */
                                 $authUser = Auth::user();
 
-                                return $authUser !== null && ($authUser->isStateWideUser() || $authUser->hasAnyBranchRole([SystemRole::HrPpn->value]));
+                                return $authUser !== null && $authUser->isStateWideUser();
                             })
                             ->dehydrated(true)
                             ->formatStateUsing(fn (?CalendarEvent $record): bool => $record !== null && $record->branch_id === null),

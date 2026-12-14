@@ -35,6 +35,10 @@ it('allows branch admin to create calendar events from dashboard and displays pu
     /** @var Branch $kemaman */
     $kemaman = Branch::query()->where('code', 'PPKKEMAMAN')->firstOrFail();
 
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
+    $superAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
     /** @var User $hrPpn */
     $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
     $hrPpn->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
@@ -86,8 +90,8 @@ it('allows branch admin to create calendar events from dashboard and displays pu
     $besutEvent = CalendarEvent::query()->where('title', 'Mesyuarat Agihan PPK Besut')->firstOrFail();
     expect($besutEvent->branch_id)->toBe($besut->getKey());
 
-    // HQ admin creates a global event visible across all branches
-    $this->actingAs($hrPpn);
+    // SuperAdmin creates a global event visible across all branches and can see branch events
+    $this->actingAs($superAdmin);
     Filament::setTenant($ppn);
     app(BranchContext::class)->setBranch($ppn);
     app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
@@ -104,6 +108,35 @@ it('allows branch admin to create calendar events from dashboard and displays pu
     /** @var CalendarEvent $globalEvent */
     $globalEvent = CalendarEvent::query()->where('title', 'Perhimpunan Bulanan PPN')->firstOrFail();
     expect($globalEvent->branch_id)->toBeNull();
+
+    // HR PPN has same branch isolation as PPK: cannot see Besut events or edit global events
+    $this->actingAs($hrPpn);
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    Livewire::test(Dashboard::class)
+        ->callAction('createCalendarEvent', data: [
+            'title' => 'Mesyuarat Dalaman PPN',
+            'event_date' => $today->toDateString(),
+            'color' => 'cobalt',
+        ])
+        ->assertHasNoActionErrors()
+        ->assertSee('Mesyuarat Dalaman PPN')
+        ->assertSee('Perhimpunan Bulanan PPN')
+        ->assertDontSee('Mesyuarat Agihan PPK');
+
+    /** @var CalendarEvent $ppnEvent */
+    $ppnEvent = CalendarEvent::query()->where('title', 'Mesyuarat Dalaman PPN')->firstOrFail();
+    expect($ppnEvent->branch_id)->toBe($ppn->getKey());
+
+    Livewire::test(ListCalendarEvents::class)
+        ->assertCanSeeTableRecords([$ppnEvent, $globalEvent])
+        ->assertCanNotSeeTableRecords([$besutEvent]);
+
+    expect($hrPpn->can('update', $globalEvent))->toBeFalse();
+    expect($hrPpn->can('update', $besutEvent))->toBeFalse();
+    expect($hrPpn->can('update', $ppnEvent))->toBeTrue();
 
     // Kemaman admin sees the global event but NOT Besut's event, and cannot edit global event
     $this->actingAs($kemamanAdmin);
