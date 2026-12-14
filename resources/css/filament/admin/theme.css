@@ -490,11 +490,11 @@
     position: relative;
     min-height: 100dvh;
     padding: 1.5rem 1rem;
-    background-color: #d9f0df;
+    background-color: #264131;
     background-image:
-        radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.04) 0%, rgba(16, 56, 32, 0.2) 100%),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(15, 58, 30, 0.16) 100%),
-        url('/images/login-sawah-padi.jpg?v=2');
+        radial-gradient(circle at 50% 45%, rgba(12, 36, 26, 0.14) 0%, rgba(8, 24, 18, 0.42) 100%),
+        linear-gradient(180deg, rgba(16, 48, 34, 0.34) 0%, rgba(14, 42, 28, 0.26) 55%, rgba(10, 32, 22, 0.38) 100%),
+        url('/images/login-sawah-padi.jpg?v=3');
     background-size: cover;
     background-position: center center;
     background-repeat: no-repeat;
@@ -504,9 +504,9 @@
 .dark .fi-simple-layout {
     background-color: #132819;
     background-image:
-        radial-gradient(circle at 50% 45%, rgba(10, 32, 20, 0.22) 0%, rgba(10, 24, 20, 0.56) 100%),
-        linear-gradient(180deg, rgba(12, 34, 22, 0.28) 0%, rgba(12, 26, 22, 0.44) 100%),
-        url('/images/login-sawah-padi.jpg?v=2');
+        radial-gradient(circle at 50% 45%, rgba(10, 28, 19, 0.32) 0%, rgba(8, 20, 16, 0.62) 100%),
+        linear-gradient(180deg, rgba(10, 28, 20, 0.42) 0%, rgba(10, 24, 18, 0.52) 100%),
+        url('/images/login-sawah-padi.jpg?v=3');
     background-size: cover;
     background-position: center center;
     background-repeat: no-repeat;
