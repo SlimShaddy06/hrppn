@@ -7,6 +7,7 @@ namespace App\Filament\Resources\Units;
 use App\Filament\Resources\Units\Pages\CreateUnit;
 use App\Filament\Resources\Units\Pages\EditUnit;
 use App\Filament\Resources\Units\Pages\ListUnits;
+use App\Models\Department;
 use App\Models\Unit;
 use App\Support\BranchContext;
 use BackedEnum;
@@ -59,7 +60,8 @@ class UnitResource extends Resource
                         Select::make('department_id')
                             ->label(__('hrppn.resources.unit.fields.department'))
                             ->relationship('department', 'name_ms')
-                            ->searchable()
+                            ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->localized_name)
+                            ->searchable(['name_ms', 'name_en'])
                             ->preload()
                             ->required(),
 
@@ -102,19 +104,12 @@ class UnitResource extends Resource
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('department.name_ms')
-                    ->label(__('hrppn.resources.unit.fields.department'))
-                    ->searchable()
-                    ->sortable(),
+                TextColumn::make('department.localized_name')
+                    ->label(__('hrppn.resources.unit.fields.department')),
 
-                TextColumn::make('name_ms')
-                    ->label(__('hrppn.resources.unit.fields.name_ms'))
-                    ->searchable()
-                    ->sortable(),
-
-                TextColumn::make('name_en')
-                    ->label(__('hrppn.resources.unit.fields.name_en'))
-                    ->toggleable(),
+                TextColumn::make('localized_name')
+                    ->label(__('hrppn.resources.unit.fields.name'))
+                    ->searchable(['name_ms', 'name_en']),
 
                 IconColumn::make('is_active')
                     ->label(__('hrppn.resources.unit.fields.is_active'))

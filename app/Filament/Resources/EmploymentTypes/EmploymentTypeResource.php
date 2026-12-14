@@ -106,9 +106,9 @@ class EmploymentTypeResource extends Resource
                     ->color('primary')
                     ->searchable(),
 
-                TextColumn::make('name_ms')
-                    ->label(__('hrppn.resources.employment_type.fields.name_ms'))
-                    ->searchable(),
+                TextColumn::make('localized_name')
+                    ->label(__('hrppn.resources.employment_type.fields.name'))
+                    ->searchable(['name_ms', 'name_en']),
 
                 IconColumn::make('is_epf_eligible')
                     ->label(__('hrppn.resources.employment_type.fields.is_epf_eligible'))

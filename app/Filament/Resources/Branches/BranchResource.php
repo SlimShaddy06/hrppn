@@ -11,6 +11,7 @@ use App\Filament\Resources\Branches\Pages\CreateBranch;
 use App\Filament\Resources\Branches\Pages\EditBranch;
 use App\Filament\Resources\Branches\Pages\ListBranches;
 use App\Models\Branch;
+use App\Models\User;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\CheckboxList;
@@ -27,6 +28,9 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 class BranchResource extends Resource
 {
@@ -53,6 +57,22 @@ class BranchResource extends Resource
     public static function getNavigationGroup(): ?string
     {
         return __('hrppn.nav.groups.organization');
+    }
+
+    /**
+     * @return Builder<Model>
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        /** @var User|null $user */
+        $user = Auth::user();
+        if ($user !== null && ! $user->isStateWideUser()) {
+            $query->whereHas('users', fn (Builder $userQuery): Builder => $userQuery->whereKey($user->getKey()));
+        }
+
+        return $query;
     }
 
     public static function form(Schema $schema): Schema

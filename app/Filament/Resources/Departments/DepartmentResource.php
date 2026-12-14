@@ -91,15 +91,9 @@ class DepartmentResource extends Resource
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('name_ms')
-                    ->label(__('hrppn.resources.department.fields.name_ms'))
-                    ->searchable()
-                    ->sortable(),
-
-                TextColumn::make('name_en')
-                    ->label(__('hrppn.resources.department.fields.name_en'))
-                    ->searchable()
-                    ->toggleable(),
+                TextColumn::make('localized_name')
+                    ->label(__('hrppn.resources.department.fields.name'))
+                    ->searchable(['name_ms', 'name_en']),
 
                 IconColumn::make('is_active')
                     ->label(__('hrppn.resources.department.fields.is_active'))

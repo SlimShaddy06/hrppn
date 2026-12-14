@@ -21,7 +21,11 @@ use App\Filament\Resources\Employments\RelationManagers\ExperiencesRelationManag
 use App\Filament\Resources\Employments\RelationManagers\SalaryHistoriesRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\ServiceEventsRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\SpousesRelationManager;
+use App\Models\Department;
 use App\Models\Employment;
+use App\Models\EmploymentType;
+use App\Models\Position;
+use App\Models\Unit;
 use App\Models\User;
 use App\Support\BranchContext;
 use App\Support\MalaysianIcParser;
@@ -72,6 +76,14 @@ class EmploymentResource extends Resource
     public static function getNavigationGroup(): ?string
     {
         return __('hrppn.nav.groups.hr');
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['staff_no', 'employee.full_name'];
     }
 
     public static function form(Schema $schema): Schema
@@ -169,19 +181,21 @@ class EmploymentResource extends Resource
                                         ignoreRecord: true,
                                         modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('branch_id', app(BranchContext::class)->id()),
                                     )
-                                    ->helperText('Auto-jana jika dibiarkan kosong'),
+                                    ->helperText(__('hrppn.resources.employment.helpers.staff_no_auto')),
 
                                 Select::make('employment_type_id')
                                     ->label(__('hrppn.resources.employment.fields.employment_type'))
                                     ->relationship('employmentType', 'name_ms')
-                                    ->searchable()
+                                    ->getOptionLabelFromRecordUsing(fn (EmploymentType $record): string => $record->localized_name)
+                                    ->searchable(['name_ms', 'name_en'])
                                     ->preload()
                                     ->required(),
 
                                 Select::make('department_id')
                                     ->label(__('hrppn.resources.employment.fields.department'))
                                     ->relationship('department', 'name_ms')
-                                    ->searchable()
+                                    ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->localized_name)
+                                    ->searchable(['name_ms', 'name_en'])
                                     ->preload()
                                     ->live(),
 
@@ -194,13 +208,15 @@ class EmploymentResource extends Resource
                                             ? $query->where('department_id', $get('department_id'))
                                             : $query,
                                     )
-                                    ->searchable()
+                                    ->getOptionLabelFromRecordUsing(fn (Unit $record): string => $record->localized_name)
+                                    ->searchable(['name_ms', 'name_en'])
                                     ->preload(),
 
                                 Select::make('position_id')
                                     ->label(__('hrppn.resources.employment.fields.position'))
                                     ->relationship('position', 'name_ms')
-                                    ->searchable()
+                                    ->getOptionLabelFromRecordUsing(fn (Position $record): string => $record->localized_name)
+                                    ->searchable(['name_ms', 'name_en'])
                                     ->preload(),
 
                                 Select::make('grade_id')
@@ -324,16 +340,15 @@ class EmploymentResource extends Resource
                         ? ($record->employee->ic_no ?? '-')
                         : $record->employee->masked_ic),
 
-                TextColumn::make('department.name_ms')
+                TextColumn::make('department.localized_name')
                     ->label(__('hrppn.resources.employment.fields.department'))
-                    ->placeholder('-')
-                    ->sortable(),
+                    ->placeholder('-'),
 
-                TextColumn::make('position.name_ms')
+                TextColumn::make('position.localized_name')
                     ->label(__('hrppn.resources.employment.fields.position'))
                     ->placeholder('-'),
 
-                TextColumn::make('employmentType.name_ms')
+                TextColumn::make('employmentType.localized_name')
                     ->label(__('hrppn.resources.employment.fields.employment_type'))
                     ->badge()
                     ->color('gray'),
@@ -359,10 +374,12 @@ class EmploymentResource extends Resource
                     ->options(EmploymentStatus::options()),
                 SelectFilter::make('department_id')
                     ->label(__('hrppn.resources.employment.fields.department'))
-                    ->relationship('department', 'name_ms'),
+                    ->relationship('department', 'name_ms')
+                    ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->localized_name),
                 SelectFilter::make('employment_type_id')
                     ->label(__('hrppn.resources.employment.fields.employment_type'))
-                    ->relationship('employmentType', 'name_ms'),
+                    ->relationship('employmentType', 'name_ms')
+                    ->getOptionLabelFromRecordUsing(fn (EmploymentType $record): string => $record->localized_name),
                 TernaryFilter::make('is_archived')
                     ->label(__('hrppn.resources.employment.fields.is_archived'))
                     ->default(false),

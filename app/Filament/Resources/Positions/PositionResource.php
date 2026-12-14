@@ -7,6 +7,7 @@ namespace App\Filament\Resources\Positions;
 use App\Filament\Resources\Positions\Pages\CreatePosition;
 use App\Filament\Resources\Positions\Pages\EditPosition;
 use App\Filament\Resources\Positions\Pages\ListPositions;
+use App\Models\Department;
 use App\Models\Position;
 use App\Support\BranchContext;
 use BackedEnum;
@@ -67,7 +68,8 @@ class PositionResource extends Resource
                         Select::make('department_id')
                             ->label(__('hrppn.resources.position.fields.department'))
                             ->relationship('department', 'name_ms')
-                            ->searchable()
+                            ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->localized_name)
+                            ->searchable(['name_ms', 'name_en'])
                             ->preload(),
 
                         TextInput::make('name_ms')
@@ -111,12 +113,11 @@ class PositionResource extends Resource
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('name_ms')
-                    ->label(__('hrppn.resources.position.fields.name_ms'))
-                    ->searchable()
-                    ->sortable(),
+                TextColumn::make('localized_name')
+                    ->label(__('hrppn.resources.position.fields.name'))
+                    ->searchable(['name_ms', 'name_en']),
 
-                TextColumn::make('department.name_ms')
+                TextColumn::make('department.localized_name')
                     ->label(__('hrppn.resources.position.fields.department'))
                     ->placeholder('-'),
 

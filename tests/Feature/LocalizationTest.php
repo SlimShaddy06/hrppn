@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Models\Branch;
 use App\Models\User;
 use Database\Seeders\BranchSeeder;
+use Database\Seeders\EmploymentTypeSeeder;
+use Database\Seeders\OrganizationSeeder;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Database\Seeders\SettingSeeder;
 use Database\Seeders\UserSeeder;
@@ -78,4 +80,57 @@ it('maintains identical translation keys across ms and en language files', funct
 
     expect(array_diff($msKeys, $enKeys))->toBeEmpty();
     expect(array_diff($enKeys, $msKeys))->toBeEmpty();
+});
+
+it('renders Phase 1 and Phase 2 Filament pages in English without leftover Malay UI labels', function (): void {
+    $this->seed([
+        EmploymentTypeSeeder::class,
+        OrganizationSeeder::class,
+    ]);
+
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    $besutAdmin->forceFill([
+        'app_authentication_secret' => 'JBSWY3DPEHPK3PXP',
+        'locale' => 'en',
+    ])->save();
+
+    $malayUiTerms = [
+        'Cawangan Aktif',
+        'Direktori Staf',
+        'Jabatan & Bahagian',
+        'Jawatan & Perjawatan',
+        'Taraf Jawatan',
+        'Tetapan Sistem',
+        'Log Audit',
+        'Auto-jana jika dibiarkan kosong',
+        'Pentadbiran & Sumber Manusia',
+        'Kewangan & Akaun',
+        'Kerani Pentadbiran',
+        'Pelatih / Latihan Industri',
+    ];
+
+    foreach ([
+        "/admin/{$besut->code}",
+        "/admin/{$besut->code}/employments",
+        "/admin/{$besut->code}/employments/create",
+        "/admin/{$besut->code}/departments",
+        "/admin/{$besut->code}/units",
+        "/admin/{$besut->code}/positions",
+        "/admin/{$besut->code}/grades",
+        "/admin/{$besut->code}/employment-types",
+        "/admin/{$besut->code}/branch-transfers",
+        "/admin/{$besut->code}/settings",
+        "/admin/{$besut->code}/activities",
+    ] as $url) {
+        $response = $this->actingAs($besutAdmin)->get($url);
+        $response->assertOk();
+
+        $text = strip_tags($response->getContent() ?: '');
+        foreach ($malayUiTerms as $term) {
+            expect($text)->not->toContain($term);
+        }
+    }
 });

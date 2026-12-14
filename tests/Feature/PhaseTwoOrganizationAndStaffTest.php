@@ -384,3 +384,79 @@ it('exports Excel template and imports valid staff rows while collecting validat
     expect($importedEmployment?->current_basic_salary_sen)->toBe(240000);
     expect($importedEmployment?->department_id)->toBe($dept->getKey());
 });
+
+it('prevents branch admin from discovering another branch records via global search or direct resource URLs', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPK-BST')->firstOrFail();
+    /** @var Branch $kemaman */
+    $kemaman = Branch::query()->where('code', 'PPK-KMN')->firstOrFail();
+
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppnt.test')->firstOrFail();
+    $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    $context = app(BranchContext::class);
+
+    $context->setBranch($besut);
+    $empBst = Employee::query()->create(['full_name' => 'Zainal Besut', 'ic_no' => '910808-11-5011']);
+    Employment::query()->create([
+        'employee_id' => $empBst->getKey(),
+        'staff_no' => 'PPK-BST-0901',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2026-01-01',
+        'current_basic_salary_sen' => 250000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $context->setBranch($kemaman);
+    $empKmn = Employee::query()->create(['full_name' => 'Rahsia Kemaman', 'ic_no' => '920909-11-5022']);
+    $employmentKmn = Employment::query()->create([
+        'employee_id' => $empKmn->getKey(),
+        'staff_no' => 'PPK-KMN-0902',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2026-01-01',
+        'current_basic_salary_sen' => 260000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    // Global Search as Besut Admin must not return Kemaman branch, staff, or users
+    $this->actingAs($besutAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+    $context->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    foreach (['Rahsia Kemaman', 'PPK-KMN', 'Kemaman'] as $queryTerm) {
+        $results = Filament::getGlobalSearchProvider()->getResults($queryTerm);
+        $titles = collect($results->getCategories())
+            ->flatten()
+            ->map(fn ($item): string => $item->title)
+            ->all();
+
+        expect($titles)->toBeEmpty();
+    }
+
+    // Searching own branch staff name works and returns only Besut
+    $ownResults = Filament::getGlobalSearchProvider()->getResults('Zainal Besut');
+    $ownTitles = collect($ownResults->getCategories())
+        ->flatten()
+        ->map(fn ($item): string => $item->title)
+        ->all();
+    expect($ownTitles)->toContain('PPK-BST-0901');
+
+    // Direct URLs to Kemaman branch resources are blocked
+    foreach ([
+        "/admin/{$kemaman->code}/employments",
+        "/admin/{$kemaman->code}/employments/{$employmentKmn->getKey()}",
+        "/admin/{$kemaman->code}/employments/{$employmentKmn->getKey()}/edit",
+        "/admin/{$kemaman->code}/departments",
+        "/admin/{$kemaman->code}/units",
+        "/admin/{$kemaman->code}/positions",
+        "/admin/{$kemaman->code}/branch-transfers",
+    ] as $forbiddenUrl) {
+        $this->actingAs($besutAdmin)->get($forbiddenUrl)->assertNotFound();
+    }
+});

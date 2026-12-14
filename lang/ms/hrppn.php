@@ -252,6 +252,7 @@ return [
             'plural' => 'Jabatan & Bahagian',
             'fields' => [
                 'code' => 'Kod Jabatan',
+                'name' => 'Nama Jabatan',
                 'name_ms' => 'Nama (BM)',
                 'name_en' => 'Nama (EN)',
                 'is_active' => 'Aktif',
@@ -263,6 +264,7 @@ return [
             'fields' => [
                 'department' => 'Jabatan Induk',
                 'code' => 'Kod Unit',
+                'name' => 'Nama Unit',
                 'name_ms' => 'Nama (BM)',
                 'name_en' => 'Nama (EN)',
                 'is_active' => 'Aktif',
@@ -274,6 +276,7 @@ return [
             'helper' => 'Gred adalah pilihan sementara skim gaji rasmi dimuktamadkan. Gaji staf ditentukan melalui Gaji Pokok Semasa.',
             'fields' => [
                 'code' => 'Kod Gred',
+                'name' => 'Nama Gred',
                 'name_ms' => 'Nama (BM)',
                 'name_en' => 'Nama (EN)',
                 'min_salary_rm' => 'Gaji Minimum (RM) — Pilihan',
@@ -288,6 +291,7 @@ return [
             'plural' => 'Taraf Jawatan',
             'fields' => [
                 'code' => 'Kod',
+                'name' => 'Taraf Jawatan',
                 'name_ms' => 'Nama (BM)',
                 'name_en' => 'Nama (EN)',
                 'is_epf_eligible' => 'Layak KWSP',
@@ -305,6 +309,7 @@ return [
                 'department' => 'Jabatan',
                 'grade' => 'Gred (Pilihan)',
                 'code' => 'Kod Jawatan',
+                'name' => 'Nama Jawatan',
                 'name_ms' => 'Nama Jawatan (BM)',
                 'name_en' => 'Nama Jawatan (EN)',
                 'approved_headcount' => 'Perjawatan Diluluskan',
@@ -373,7 +378,11 @@ return [
                 'import_excel' => 'Import Pukal Excel',
                 'import_file' => 'Fail Excel (.xlsx / .csv)',
             ],
+            'helpers' => [
+                'staff_no_auto' => 'Auto-jana jika dibiarkan kosong',
+            ],
             'offboarding' => [
+                'checklist_label' => 'Senarai Semak Offboarding',
                 'assets_returned' => 'Aset & peralatan organisasi dipulangkan',
                 'access_card_returned' => 'Kad akses / kunci pejabat diserahkan',
                 'handover_completed' => 'Serahan tugas & fail diselesaikan',
@@ -450,6 +459,7 @@ return [
             'title' => 'Dokumen Staf (Private)',
             'category' => 'Kategori',
             'title_field' => 'Tajuk Dokumen',
+            'file_name' => 'Nama Fail',
             'file' => 'Fail (Disimpan di Storan Private)',
             'expires_at' => 'Tarikh Luput',
             'expiry_status' => 'Status Luput',

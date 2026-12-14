@@ -73,7 +73,7 @@ class DocumentsRelationManager extends RelationManager
                     ->label(__('hrppn.relations.documents.title_field'))
                     ->searchable(),
                 TextColumn::make('original_filename')
-                    ->label('Fail'),
+                    ->label(__('hrppn.relations.documents.file_name')),
                 TextColumn::make('expires_at')
                     ->label(__('hrppn.relations.documents.expires_at'))
                     ->date(config('hrppn.formatting.date', 'd/m/Y'))

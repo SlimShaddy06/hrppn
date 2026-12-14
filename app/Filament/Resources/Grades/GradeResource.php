@@ -112,9 +112,9 @@ class GradeResource extends Resource
                     ->color('primary')
                     ->searchable(),
 
-                TextColumn::make('name_ms')
-                    ->label(__('hrppn.resources.grade.fields.name_ms'))
-                    ->searchable(),
+                TextColumn::make('localized_name')
+                    ->label(__('hrppn.resources.grade.fields.name'))
+                    ->searchable(['name_ms', 'name_en']),
 
                 TextColumn::make('min_salary_sen')
                     ->label(__('hrppn.resources.grade.fields.min_salary_rm'))

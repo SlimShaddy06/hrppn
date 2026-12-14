@@ -132,7 +132,7 @@ class EditEmployment extends EditRecord
                         ->options(TerminationReason::options())
                         ->required(),
                     CheckboxList::make('offboarding_items')
-                        ->label('Offboarding Checklist')
+                        ->label(__('hrppn.resources.employment.offboarding.checklist_label'))
                         ->options([
                             'assets_returned' => __('hrppn.resources.employment.offboarding.assets_returned'),
                             'access_card_returned' => __('hrppn.resources.employment.offboarding.access_card_returned'),

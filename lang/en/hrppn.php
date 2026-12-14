@@ -252,6 +252,7 @@ return [
             'plural' => 'Departments',
             'fields' => [
                 'code' => 'Department Code',
+                'name' => 'Department Name',
                 'name_ms' => 'Name (BM)',
                 'name_en' => 'Name (EN)',
                 'is_active' => 'Active',
@@ -263,6 +264,7 @@ return [
             'fields' => [
                 'department' => 'Parent Department',
                 'code' => 'Unit Code',
+                'name' => 'Unit Name',
                 'name_ms' => 'Name (BM)',
                 'name_en' => 'Name (EN)',
                 'is_active' => 'Active',
@@ -274,6 +276,7 @@ return [
             'helper' => 'Grades are optional until an official salary scheme is finalized. Staff pay is set via Current Basic Salary.',
             'fields' => [
                 'code' => 'Grade Code',
+                'name' => 'Grade Name',
                 'name_ms' => 'Name (BM)',
                 'name_en' => 'Name (EN)',
                 'min_salary_rm' => 'Min Salary (RM) — Optional',
@@ -288,6 +291,7 @@ return [
             'plural' => 'Employment Types',
             'fields' => [
                 'code' => 'Code',
+                'name' => 'Employment Type',
                 'name_ms' => 'Name (BM)',
                 'name_en' => 'Name (EN)',
                 'is_epf_eligible' => 'EPF Eligible',
@@ -305,6 +309,7 @@ return [
                 'department' => 'Department',
                 'grade' => 'Grade (Optional)',
                 'code' => 'Position Code',
+                'name' => 'Position Name',
                 'name_ms' => 'Position Name (BM)',
                 'name_en' => 'Position Name (EN)',
                 'approved_headcount' => 'Approved Headcount',
@@ -373,7 +378,11 @@ return [
                 'import_excel' => 'Bulk Import Excel',
                 'import_file' => 'Excel File (.xlsx / .csv)',
             ],
+            'helpers' => [
+                'staff_no_auto' => 'Auto-generated if left blank',
+            ],
             'offboarding' => [
+                'checklist_label' => 'Offboarding Checklist',
                 'assets_returned' => 'Organization assets & equipment returned',
                 'access_card_returned' => 'Access cards / office keys handed over',
                 'handover_completed' => 'Work & file handover completed',
@@ -450,6 +459,7 @@ return [
             'title' => 'Staff Documents (Private)',
             'category' => 'Category',
             'title_field' => 'Document Title',
+            'file_name' => 'File Name',
             'file' => 'File (Stored on Private Disk)',
             'expires_at' => 'Expiry Date',
             'expiry_status' => 'Expiry Status',
