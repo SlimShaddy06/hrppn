@@ -480,17 +480,17 @@
 
 /* =====================================================================
    Auth / Simple Layout (Executive Sawah Padi Glassmorphism)
-   Background photo: CC BY-SA 4.0 RahmadHimawan Photography / Wikimedia Commons
+   Background photo: CC0 Sekinchan_paddy_2.jpg (Slleong / Wikimedia Commons)
    ===================================================================== */
 .fi-simple-layout {
     position: relative;
     min-height: 100dvh;
     padding: 1.5rem 1rem;
-    background-color: #162619;
+    background-color: #d9f0df;
     background-image:
-        radial-gradient(circle at 50% 45%, rgba(10, 26, 18, 0.25) 0%, rgba(9, 18, 28, 0.68) 100%),
-        linear-gradient(180deg, rgba(10, 28, 20, 0.38) 0%, rgba(15, 23, 42, 0.56) 100%),
-        url('/images/login-sawah-padi.jpg');
+        radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.04) 0%, rgba(16, 56, 32, 0.2) 100%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(15, 58, 30, 0.16) 100%),
+        url('/images/login-sawah-padi.jpg?v=2');
     background-size: cover;
     background-position: center center;
     background-repeat: no-repeat;
@@ -498,11 +498,11 @@
 }
 
 .dark .fi-simple-layout {
-    background-color: #0e1912;
+    background-color: #132819;
     background-image:
-        radial-gradient(circle at 50% 45%, rgba(6, 18, 13, 0.45) 0%, rgba(8, 14, 24, 0.82) 100%),
-        linear-gradient(180deg, rgba(8, 22, 16, 0.52) 0%, rgba(15, 23, 42, 0.72) 100%),
-        url('/images/login-sawah-padi.jpg');
+        radial-gradient(circle at 50% 45%, rgba(10, 32, 20, 0.22) 0%, rgba(10, 24, 20, 0.56) 100%),
+        linear-gradient(180deg, rgba(12, 34, 22, 0.28) 0%, rgba(12, 26, 22, 0.44) 100%),
+        url('/images/login-sawah-padi.jpg?v=2');
     background-size: cover;
     background-position: center center;
     background-repeat: no-repeat;
