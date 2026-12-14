@@ -61,6 +61,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->font('Inter')
             ->darkMode(true)
+            ->spa(hasPrefetching: true)
             ->maxContentWidth(Width::Full)
             ->sidebarCollapsibleOnDesktop()
             ->viteTheme('resources/css/filament/admin/theme.css')

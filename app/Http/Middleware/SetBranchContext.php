@@ -12,6 +12,7 @@ use Closure;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\Response;
@@ -57,12 +58,16 @@ class SetBranchContext
 
         // System Admin retains root PPN team permissions when inspecting any branch.
         if ($user->isSuperAdmin()) {
-            $ppnBranchId = Branch::query()
-                ->where('type', BranchType::PPN)
-                ->value('id');
+            $ppnBranchId = Cache::remember('hrppn:ppn_branch_id', 300, static function (): ?int {
+                $id = Branch::query()
+                    ->where('type', BranchType::PPN)
+                    ->value('id');
+
+                return $id !== null ? (int) $id : null;
+            });
 
             if ($ppnBranchId !== null) {
-                return (int) $ppnBranchId;
+                return $ppnBranchId;
             }
         }
 

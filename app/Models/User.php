@@ -52,6 +52,11 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         SoftDeletes;
 
     /**
+     * @var list<string>|null
+     */
+    protected ?array $cachedBranchRoleNames = null;
+
+    /**
      * @var list<string>
      */
     protected $fillable = [
@@ -194,19 +199,39 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     }
 
     /**
+     * @param  string  $relation
+     */
+    public function unsetRelation($relation): static
+    {
+        if ($relation === 'roles') {
+            $this->cachedBranchRoleNames = null;
+        }
+
+        return parent::unsetRelation($relation);
+    }
+
+    /**
      * Check if the user holds any of the given role names across any branch/team.
      *
      * @param  array<int, string>  $roleNames
      */
     public function hasAnyBranchRole(array $roleNames): bool
     {
-        $tableNames = config('permission.table_names');
+        if ($this->cachedBranchRoleNames === null) {
+            $tableNames = config('permission.table_names');
 
-        return DB::table($tableNames['model_has_roles'])
-            ->join($tableNames['roles'], $tableNames['roles'].'.id', '=', $tableNames['model_has_roles'].'.role_id')
-            ->where($tableNames['model_has_roles'].'.model_type', $this->getMorphClass())
-            ->where($tableNames['model_has_roles'].'.model_id', $this->getKey())
-            ->whereIn($tableNames['roles'].'.name', $roleNames)
-            ->exists();
+            /** @var list<string> $names */
+            $names = DB::table($tableNames['model_has_roles'])
+                ->join($tableNames['roles'], $tableNames['roles'].'.id', '=', $tableNames['model_has_roles'].'.role_id')
+                ->where($tableNames['model_has_roles'].'.model_type', $this->getMorphClass())
+                ->where($tableNames['model_has_roles'].'.model_id', $this->getKey())
+                ->distinct()
+                ->pluck($tableNames['roles'].'.name')
+                ->all();
+
+            $this->cachedBranchRoleNames = $names;
+        }
+
+        return array_intersect($this->cachedBranchRoleNames, $roleNames) !== [];
     }
 }

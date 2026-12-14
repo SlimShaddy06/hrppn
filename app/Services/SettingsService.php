@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Setting;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 
 class SettingsService
@@ -12,30 +13,49 @@ class SettingsService
     public function get(string $group, string $key, mixed $default = null, ?int $branchId = null): mixed
     {
         if ($branchId !== null) {
-            $branchSetting = Setting::query()
+            $branchKey = self::cacheKey($branchId, $group, $key);
+            $branchValue = Cache::remember($branchKey, 300, static function () use ($branchId, $group, $key): array {
+                $branchSetting = Setting::query()
+                    ->withoutGlobalScope('branch')
+                    ->where('branch_id', $branchId)
+                    ->where('group', $group)
+                    ->where('key', $key)
+                    ->first();
+
+                return $branchSetting !== null
+                    ? ['found' => true, 'value' => $branchSetting->getTypedValue()]
+                    : ['found' => false, 'value' => null];
+            });
+
+            if ($branchValue['found']) {
+                return $branchValue['value'];
+            }
+        }
+
+        $globalKey = self::cacheKey(null, $group, $key);
+        $globalValue = Cache::remember($globalKey, 300, static function () use ($group, $key): array {
+            $globalSetting = Setting::query()
                 ->withoutGlobalScope('branch')
-                ->where('branch_id', $branchId)
+                ->whereNull('branch_id')
                 ->where('group', $group)
                 ->where('key', $key)
                 ->first();
 
-            if ($branchSetting !== null) {
-                return $branchSetting->getTypedValue();
-            }
-        }
+            return $globalSetting !== null
+                ? ['found' => true, 'value' => $globalSetting->getTypedValue()]
+                : ['found' => false, 'value' => null];
+        });
 
-        $globalSetting = Setting::query()
-            ->withoutGlobalScope('branch')
-            ->whereNull('branch_id')
-            ->where('group', $group)
-            ->where('key', $key)
-            ->first();
-
-        if ($globalSetting !== null) {
-            return $globalSetting->getTypedValue();
+        if ($globalValue['found']) {
+            return $globalValue['value'];
         }
 
         return $default;
+    }
+
+    public static function cacheKey(?int $branchId, string $group, string $key): string
+    {
+        return sprintf('hrppn:setting:%s:%s:%s', $branchId ?? 'global', $group, $key);
     }
 
     public function set(
@@ -58,7 +78,7 @@ class SettingsService
             $serialized = Crypt::encryptString($serialized);
         }
 
-        return Setting::query()
+        $setting = Setting::query()
             ->withoutGlobalScope('branch')
             ->updateOrCreate(
                 [
@@ -74,5 +94,9 @@ class SettingsService
                     'description_en' => $descriptionEn,
                 ],
             );
+
+        Cache::forget(self::cacheKey($branchId, $group, $key));
+
+        return $setting;
     }
 }

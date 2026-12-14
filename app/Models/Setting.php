@@ -6,9 +6,11 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\HasAuditColumns;
+use App\Services\SettingsService;
 use Database\Factories\SettingFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -53,6 +55,16 @@ class Setting extends Model
         return [
             'is_encrypted' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        $flush = static function (self $setting): void {
+            Cache::forget(SettingsService::cacheKey($setting->branch_id, $setting->group, $setting->key));
+        };
+
+        static::saved($flush);
+        static::deleted($flush);
     }
 
     public function getActivitylogOptions(): LogOptions
