@@ -33,6 +33,8 @@ class LetterTemplateResource extends Resource
 
     protected static ?int $navigationSort = 9;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getModelLabel(): string
     {
         return __('hrppn.resources.letter_template.label');

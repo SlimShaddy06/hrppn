@@ -26,6 +26,8 @@ class GeneratedLetterResource extends Resource
 
     protected static ?int $navigationSort = 10;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getModelLabel(): string
     {
         return __('hrppn.resources.generated_letter.label');
