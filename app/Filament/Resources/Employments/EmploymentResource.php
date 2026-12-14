@@ -159,6 +159,7 @@ class EmploymentResource extends Resource
                     ->description(__('hrppn.resources.employment.sections.personal_desc'))
                     ->icon('heroicon-o-user-circle')
                     ->iconColor('primary')
+                    ->compact()
                     ->columnSpanFull()
                     ->schema([
                         Grid::make(['default' => 1, 'lg' => 12])
@@ -215,20 +216,72 @@ class EmploymentResource extends Resource
                                             ->email()
                                             ->maxLength(255),
 
-                                        Select::make('employee_data.gender')
-                                            ->label(__('hrppn.resources.employment.fields.gender'))
-                                            ->options(Gender::options()),
-
-                                        Select::make('employee_data.marital_status')
-                                            ->label(__('hrppn.resources.employment.fields.marital_status'))
-                                            ->options(MaritalStatus::options()),
-
-                                        Textarea::make('employee_data.permanent_address')
+                                        TextInput::make('employee_data.permanent_address')
                                             ->label(__('hrppn.resources.employment.fields.permanent_address'))
-                                            ->rows(2)
-                                            ->columnSpanFull(),
+                                            ->maxLength(500),
                                     ]),
                             ]),
+                    ]),
+
+                Section::make(__('hrppn.resources.employment.sections.service'))
+                    ->description(__('hrppn.resources.employment.sections.service_desc'))
+                    ->icon('heroicon-o-briefcase')
+                    ->iconColor('info')
+                    ->compact()
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
+                    ->schema([
+                        TextInput::make('staff_no')
+                            ->label(__('hrppn.resources.employment.fields.staff_no'))
+                            ->maxLength(40)
+                            ->unique(
+                                ignoreRecord: true,
+                                modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('branch_id', app(BranchContext::class)->id()),
+                            )
+                            ->helperText(__('hrppn.resources.employment.helpers.staff_no_auto')),
+
+                        Select::make('department_id')
+                            ->label(__('hrppn.resources.employment.fields.department'))
+                            ->relationship('department', 'name_ms')
+                            ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->localized_name)
+                            ->searchable(['name_ms', 'name_en'])
+                            ->preload()
+                            ->live(),
+
+                        Select::make('position_id')
+                            ->label(__('hrppn.resources.employment.fields.position'))
+                            ->relationship('position', 'name_ms')
+                            ->getOptionLabelFromRecordUsing(fn (Position $record): string => $record->localized_name)
+                            ->searchable(['name_ms', 'name_en'])
+                            ->preload(),
+
+                        Select::make('employment_type_id')
+                            ->label(__('hrppn.resources.employment.fields.employment_type'))
+                            ->relationship('employmentType', 'name_ms')
+                            ->getOptionLabelFromRecordUsing(fn (EmploymentType $record): string => $record->localized_name)
+                            ->searchable(['name_ms', 'name_en'])
+                            ->preload()
+                            ->required(),
+
+                        Select::make('status')
+                            ->label(__('hrppn.resources.employment.fields.status'))
+                            ->options(EmploymentStatus::options())
+                            ->default(EmploymentStatus::Active->value)
+                            ->required(),
+
+                        DatePicker::make('joined_at')
+                            ->label(__('hrppn.resources.employment.fields.joined_at'))
+                            ->displayFormat('d/m/Y')
+                            ->default(now())
+                            ->required(),
+
+                        TextInput::make('current_basic_salary_rm')
+                            ->label(__('hrppn.resources.employment.fields.current_basic_salary_rm'))
+                            ->numeric()
+                            ->prefix('RM')
+                            ->minValue(0)
+                            ->required()
+                            ->disabledOn('edit'),
                     ]),
 
                 Section::make(__('hrppn.resources.employment.sections.login_account'))
@@ -292,77 +345,14 @@ class EmploymentResource extends Resource
                             }),
                     ]),
 
-                Section::make(__('hrppn.resources.employment.sections.service'))
-                    ->description(__('hrppn.resources.employment.sections.service_desc'))
-                    ->icon('heroicon-o-briefcase')
-                    ->iconColor('info')
-                    ->columnSpanFull()
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
-                    ->schema([
-                        TextInput::make('staff_no')
-                            ->label(__('hrppn.resources.employment.fields.staff_no'))
-                            ->maxLength(40)
-                            ->unique(
-                                ignoreRecord: true,
-                                modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('branch_id', app(BranchContext::class)->id()),
-                            )
-                            ->helperText(__('hrppn.resources.employment.helpers.staff_no_auto')),
-
-                        Select::make('department_id')
-                            ->label(__('hrppn.resources.employment.fields.department'))
-                            ->relationship('department', 'name_ms')
-                            ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->localized_name)
-                            ->searchable(['name_ms', 'name_en'])
-                            ->preload()
-                            ->live(),
-
-                        Select::make('position_id')
-                            ->label(__('hrppn.resources.employment.fields.position'))
-                            ->relationship('position', 'name_ms')
-                            ->getOptionLabelFromRecordUsing(fn (Position $record): string => $record->localized_name)
-                            ->searchable(['name_ms', 'name_en'])
-                            ->preload(),
-
-                        Select::make('employment_type_id')
-                            ->label(__('hrppn.resources.employment.fields.employment_type'))
-                            ->relationship('employmentType', 'name_ms')
-                            ->getOptionLabelFromRecordUsing(fn (EmploymentType $record): string => $record->localized_name)
-                            ->searchable(['name_ms', 'name_en'])
-                            ->preload()
-                            ->required(),
-
-                        Select::make('status')
-                            ->label(__('hrppn.resources.employment.fields.status'))
-                            ->options(EmploymentStatus::options())
-                            ->default(EmploymentStatus::Active->value)
-                            ->required(),
-
-                        DatePicker::make('joined_at')
-                            ->label(__('hrppn.resources.employment.fields.joined_at'))
-                            ->displayFormat('d/m/Y')
-                            ->default(now())
-                            ->required(),
-
-                        TextInput::make('current_basic_salary_rm')
-                            ->label(__('hrppn.resources.employment.fields.current_basic_salary_rm'))
-                            ->numeric()
-                            ->prefix('RM')
-                            ->minValue(0)
-                            ->required()
-                            ->disabledOn('edit'),
-
-                        Select::make('supervisor_employment_id')
-                            ->label(__('hrppn.resources.employment.fields.supervisor'))
-                            ->relationship('supervisor', 'staff_no')
-                            ->searchable(),
-                    ]),
-
                 Section::make(__('hrppn.resources.employment.sections.statutory_bank'))
                     ->description(__('hrppn.resources.employment.sections.statutory_bank_desc'))
-                    ->icon('heroicon-o-building-library')
-                    ->iconColor('warning')
+                    ->icon('heroicon-o-adjustments-horizontal')
+                    ->iconColor('gray')
+                    ->compact()
+                    ->collapsed()
                     ->columnSpanFull()
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
                         TextInput::make('employee_data.bank_name')
                             ->label(__('hrppn.resources.employment.fields.bank_name'))
@@ -379,76 +369,6 @@ class EmploymentResource extends Resource
                         TextInput::make('employee_data.socso_no')
                             ->label(__('hrppn.resources.employment.fields.socso_no'))
                             ->maxLength(50),
-                    ]),
-
-                Section::make(__('hrppn.resources.employment.sections.optional_details'))
-                    ->description(__('hrppn.resources.employment.sections.optional_details_desc'))
-                    ->icon('heroicon-o-adjustments-horizontal')
-                    ->iconColor('gray')
-                    ->collapsed()
-                    ->columnSpanFull()
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                    ->schema([
-                        TextInput::make('employee_data.passport_no')
-                            ->label(__('hrppn.resources.employment.fields.passport_no'))
-                            ->maxLength(60),
-
-                        DatePicker::make('employee_data.date_of_birth')
-                            ->label(__('hrppn.resources.employment.fields.date_of_birth'))
-                            ->displayFormat('d/m/Y'),
-
-                        TextInput::make('employee_data.race')
-                            ->label(__('hrppn.resources.employment.fields.race'))
-                            ->maxLength(50),
-
-                        TextInput::make('employee_data.religion')
-                            ->label(__('hrppn.resources.employment.fields.religion'))
-                            ->maxLength(50),
-
-                        TextInput::make('employee_data.nationality')
-                            ->label(__('hrppn.resources.employment.fields.nationality'))
-                            ->default('Malaysia')
-                            ->maxLength(60),
-
-                        Select::make('unit_id')
-                            ->label(__('hrppn.resources.employment.fields.unit'))
-                            ->relationship(
-                                name: 'unit',
-                                titleAttribute: 'name_ms',
-                                modifyQueryUsing: fn (Builder $query, Get $get): Builder => filled($get('department_id'))
-                                    ? $query->where('department_id', $get('department_id'))
-                                    : $query,
-                            )
-                            ->getOptionLabelFromRecordUsing(fn (Unit $record): string => $record->localized_name)
-                            ->searchable(['name_ms', 'name_en'])
-                            ->preload(),
-
-                        Select::make('grade_id')
-                            ->label(__('hrppn.resources.employment.fields.grade'))
-                            ->relationship('grade', 'code')
-                            ->searchable()
-                            ->preload(),
-
-                        Select::make('acting_supervisor_employment_id')
-                            ->label(__('hrppn.resources.employment.fields.acting_supervisor'))
-                            ->relationship('actingSupervisor', 'staff_no')
-                            ->searchable(),
-
-                        DatePicker::make('probation_ends_at')
-                            ->label(__('hrppn.resources.employment.fields.probation_ends_at'))
-                            ->displayFormat('d/m/Y'),
-
-                        DatePicker::make('confirmed_at')
-                            ->label(__('hrppn.resources.employment.fields.confirmed_at'))
-                            ->displayFormat('d/m/Y'),
-
-                        DatePicker::make('contract_ends_at')
-                            ->label(__('hrppn.resources.employment.fields.contract_ends_at'))
-                            ->displayFormat('d/m/Y'),
-
-                        DatePicker::make('retirement_date')
-                            ->label(__('hrppn.resources.employment.fields.retirement_date'))
-                            ->displayFormat('d/m/Y'),
 
                         TextInput::make('employee_data.income_tax_no')
                             ->label(__('hrppn.resources.employment.fields.income_tax_no'))
@@ -475,6 +395,80 @@ class EmploymentResource extends Resource
                             ->prefix('RM')
                             ->minValue(0)
                             ->default('0.00'),
+
+                        Select::make('supervisor_employment_id')
+                            ->label(__('hrppn.resources.employment.fields.supervisor'))
+                            ->relationship('supervisor', 'staff_no')
+                            ->searchable(),
+
+                        Select::make('acting_supervisor_employment_id')
+                            ->label(__('hrppn.resources.employment.fields.acting_supervisor'))
+                            ->relationship('actingSupervisor', 'staff_no')
+                            ->searchable(),
+
+                        Select::make('unit_id')
+                            ->label(__('hrppn.resources.employment.fields.unit'))
+                            ->relationship(
+                                name: 'unit',
+                                titleAttribute: 'name_ms',
+                                modifyQueryUsing: fn (Builder $query, Get $get): Builder => filled($get('department_id'))
+                                    ? $query->where('department_id', $get('department_id'))
+                                    : $query,
+                            )
+                            ->getOptionLabelFromRecordUsing(fn (Unit $record): string => $record->localized_name)
+                            ->searchable(['name_ms', 'name_en'])
+                            ->preload(),
+
+                        Select::make('grade_id')
+                            ->label(__('hrppn.resources.employment.fields.grade'))
+                            ->relationship('grade', 'code')
+                            ->searchable()
+                            ->preload(),
+
+                        Select::make('employee_data.gender')
+                            ->label(__('hrppn.resources.employment.fields.gender'))
+                            ->options(Gender::options()),
+
+                        Select::make('employee_data.marital_status')
+                            ->label(__('hrppn.resources.employment.fields.marital_status'))
+                            ->options(MaritalStatus::options()),
+
+                        DatePicker::make('employee_data.date_of_birth')
+                            ->label(__('hrppn.resources.employment.fields.date_of_birth'))
+                            ->displayFormat('d/m/Y'),
+
+                        TextInput::make('employee_data.passport_no')
+                            ->label(__('hrppn.resources.employment.fields.passport_no'))
+                            ->maxLength(60),
+
+                        TextInput::make('employee_data.race')
+                            ->label(__('hrppn.resources.employment.fields.race'))
+                            ->maxLength(50),
+
+                        TextInput::make('employee_data.religion')
+                            ->label(__('hrppn.resources.employment.fields.religion'))
+                            ->maxLength(50),
+
+                        TextInput::make('employee_data.nationality')
+                            ->label(__('hrppn.resources.employment.fields.nationality'))
+                            ->default('Malaysia')
+                            ->maxLength(60),
+
+                        DatePicker::make('probation_ends_at')
+                            ->label(__('hrppn.resources.employment.fields.probation_ends_at'))
+                            ->displayFormat('d/m/Y'),
+
+                        DatePicker::make('confirmed_at')
+                            ->label(__('hrppn.resources.employment.fields.confirmed_at'))
+                            ->displayFormat('d/m/Y'),
+
+                        DatePicker::make('contract_ends_at')
+                            ->label(__('hrppn.resources.employment.fields.contract_ends_at'))
+                            ->displayFormat('d/m/Y'),
+
+                        DatePicker::make('retirement_date')
+                            ->label(__('hrppn.resources.employment.fields.retirement_date'))
+                            ->displayFormat('d/m/Y'),
 
                         Textarea::make('employee_data.correspondence_address')
                             ->label(__('hrppn.resources.employment.fields.correspondence_address'))
