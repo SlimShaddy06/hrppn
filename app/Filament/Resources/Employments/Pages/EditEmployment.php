@@ -77,7 +77,7 @@ class EditEmployment extends EditRecord
                 ->label(__('hrppn.resources.employment.actions.request_transfer'))
                 ->icon('heroicon-o-arrows-right-left')
                 ->color('warning')
-                ->visible(fn (): bool => $this->record instanceof Employment && ! $this->record->is_archived)
+                ->visible(false)
                 ->form([
                     Select::make('to_branch_id')
                         ->label(__('hrppn.resources.branch_transfer.fields.to_branch'))
