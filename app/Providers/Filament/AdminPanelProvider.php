@@ -96,8 +96,16 @@ class AdminPanelProvider extends PanelProvider
                 fn () => view('filament.components.branch-badge'),
             )
             ->renderHook(
-                PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE,
+                PanelsRenderHook::SIMPLE_LAYOUT_START,
+                fn () => view('filament.components.login-locale-bar'),
+            )
+            ->renderHook(
+                PanelsRenderHook::SIMPLE_PAGE_START,
                 fn () => view('filament.components.login-branding'),
+            )
+            ->renderHook(
+                PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
+                fn () => view('filament.components.login-footer'),
             )
             ->middleware([
                 DisableBladeIconComponents::class,

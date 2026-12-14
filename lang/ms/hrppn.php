@@ -33,8 +33,10 @@ return [
     ],
 
     'auth' => [
+        'portal_badge' => 'Portal Rasmi Sumber Manusia & Gaji',
         'login_heading' => 'Log Masuk HRPPN',
         'login_subheading' => 'Pertubuhan Peladang Negeri Terengganu (PPN) & Cawangan PPK',
+        'security_footer' => 'Dilindungi sambungan HTTPS & Pengesahan 2FA',
         'session_expired_title' => 'Sesi Tamat Tempoh',
         'session_expired_body' => 'Anda telah dilog keluar secara automatik kerana tidak aktif.',
         'account_inactive' => 'Akaun anda tidak aktif. Sila hubungi pentadbir sistem.',

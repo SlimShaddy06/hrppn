@@ -33,8 +33,10 @@ return [
     ],
 
     'auth' => [
+        'portal_badge' => 'Official HR & Payroll Portal',
         'login_heading' => 'Sign in to HRPPN',
         'login_subheading' => 'Pertubuhan Peladang Negeri Terengganu (PPN) & PPK Branches',
+        'security_footer' => 'Protected by HTTPS & Two-Factor Authentication',
         'session_expired_title' => 'Session Expired',
         'session_expired_body' => 'You have been automatically signed out due to inactivity.',
         'account_inactive' => 'Your account is inactive. Please contact the system administrator.',
