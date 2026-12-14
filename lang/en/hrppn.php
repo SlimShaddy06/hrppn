@@ -415,8 +415,10 @@ return [
                 'login_account_desc' => 'User account enabling this employee to sign in, print payslips, submit claims, check in/out attendance, apply for leave, and update profile.',
                 'service' => 'Service & Placement',
                 'service_desc' => 'Staff number, department, position, supervisors, key service dates, and current basic salary.',
-                'statutory_bank' => 'Statutory & Bank Details',
-                'statutory_bank_desc' => 'EPF, SOCSO, LHDN PCB, zakat deductions, and salary disbursement bank account.',
+                'statutory_bank' => 'Primary Bank & Statutory Details',
+                'statutory_bank_desc' => 'Salary bank account along with EPF & SOCSO numbers.',
+                'optional_details' => 'Additional Details (Optional)',
+                'optional_details_desc' => 'Extended fields such as passport, race, unit, grade, contract/retirement dates, PCB & zakat (click to expand).',
             ],
             'login_account' => [
                 'setup_button' => 'Set Up Login Account',

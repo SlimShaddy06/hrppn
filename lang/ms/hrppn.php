@@ -415,8 +415,10 @@ return [
                 'login_account_desc' => 'Akaun pengguna untuk staf log masuk bagi mencetak slip gaji, memohon cuti, membuat tuntutan (claim), rekod kehadiran (check-in/out) dan kemas kini profil.',
                 'service' => 'Perkhidmatan & Penempatan',
                 'service_desc' => 'No. staf, jabatan, jawatan, penyelia, tarikh lantikan dan gaji pokok semasa.',
-                'statutory_bank' => 'Maklumat Berkanun & Bank',
-                'statutory_bank_desc' => 'Nombor KWSP, PERKESO, LHDN PCB, zakat dan akaun bank pembayaran gaji.',
+                'statutory_bank' => 'Maklumat Bank & Berkanun Utama',
+                'statutory_bank_desc' => 'Akaun bank pembayaran gaji serta nombor KWSP & PERKESO.',
+                'optional_details' => 'Maklumat Tambahan (Pilihan)',
+                'optional_details_desc' => 'Butiran lanjutan seperti pasport, bangsa, unit, gred, tarikh kontrak/bersara, PCB & zakat (klik untuk buka).',
             ],
             'login_account' => [
                 'setup_button' => 'Sediakan Akaun Login',
