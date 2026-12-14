@@ -102,7 +102,7 @@ class ViewEmployment extends ViewRecord
             'photo_path' => $employee->photo_path,
             'full_name' => $employee->full_name,
             'ic_no' => $canViewSensitive ? $employee->ic_no : $employee->masked_ic,
-            'passport_no' => $employee->passport_no,
+            'passport_no' => $canViewSensitive ? $employee->passport_no : (filled($employee->passport_no) ? '••••••••' : null),
             'date_of_birth' => $employee->date_of_birth?->toDateString(),
             'gender' => $employee->gender?->value,
             'race' => $employee->race,

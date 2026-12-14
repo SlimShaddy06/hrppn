@@ -122,7 +122,7 @@ class EmploymentResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         /** @var Builder<Employment> $query */
-        $query = parent::getEloquentQuery()->with(['branch', 'employee']);
+        $query = parent::getEloquentQuery()->with(['branch', 'employee.user', 'position']);
 
         if (self::isHqStateWideView()) {
             $query->withoutGlobalScope('branch');
@@ -397,14 +397,12 @@ class EmploymentResource extends Resource
                         Select::make('supervisor_employment_id')
                             ->label(__('hrppn.resources.employment.fields.supervisor'))
                             ->relationship('supervisor', 'staff_no')
-                            ->searchable()
-                            ->preload(),
+                            ->searchable(),
 
                         Select::make('acting_supervisor_employment_id')
                             ->label(__('hrppn.resources.employment.fields.acting_supervisor'))
                             ->relationship('actingSupervisor', 'staff_no')
-                            ->searchable()
-                            ->preload(),
+                            ->searchable(),
 
                         DatePicker::make('joined_at')
                             ->label(__('hrppn.resources.employment.fields.joined_at'))
