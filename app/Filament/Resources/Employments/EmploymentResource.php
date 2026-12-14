@@ -155,29 +155,123 @@ class EmploymentResource extends Resource
     {
         return $schema
             ->components([
-                Section::make(__('hrppn.resources.employment.sections.personal'))
-                    ->description(__('hrppn.resources.employment.sections.personal_desc'))
-                    ->icon('heroicon-o-user-circle')
-                    ->iconColor('primary')
-                    ->compact()
+                Grid::make(['default' => 1, 'xl' => 12])
                     ->columnSpanFull()
                     ->schema([
-                        Grid::make(['default' => 1, 'lg' => 12])
+                        Grid::make(1)
+                            ->columnSpan(['default' => 1, 'xl' => 4])
                             ->schema([
-                                FileUpload::make('employee_data.photo_path')
-                                    ->label(__('hrppn.resources.employment.fields.photo'))
-                                    ->disk('public')
-                                    ->directory('employee-photos')
-                                    ->image()
-                                    ->avatar()
-                                    ->alignCenter()
-                                    ->imageEditor()
-                                    ->circleCropper()
-                                    ->maxSize(2048)
-                                    ->columnSpan(['default' => 1, 'lg' => 3]),
+                                Section::make(__('hrppn.resources.employment.fields.photo'))
+                                    ->icon('heroicon-o-identification')
+                                    ->iconColor('primary')
+                                    ->compact()
+                                    ->schema([
+                                        FileUpload::make('employee_data.photo_path')
+                                            ->hiddenLabel()
+                                            ->disk('public')
+                                            ->directory('employee-photos')
+                                            ->image()
+                                            ->avatar()
+                                            ->alignCenter()
+                                            ->imageEditor()
+                                            ->circleCropper()
+                                            ->maxSize(2048),
 
-                                Grid::make(['default' => 1, 'md' => 2])
-                                    ->columnSpan(['default' => 1, 'lg' => 9])
+                                        Grid::make(2)
+                                            ->hiddenOn('create')
+                                            ->schema([
+                                                TextEntry::make('quick_staff_no')
+                                                    ->label(__('hrppn.resources.employment.fields.staff_no'))
+                                                    ->badge()
+                                                    ->color('primary')
+                                                    ->state(fn (?Employment $record): string => $record instanceof Employment ? $record->staff_no : '-'),
+
+                                                TextEntry::make('quick_branch')
+                                                    ->label(__('hrppn.resources.employment.fields.branch'))
+                                                    ->badge()
+                                                    ->color('gray')
+                                                    ->state(fn (?Employment $record): string => $record instanceof Employment ? $record->branch->code : '-'),
+
+                                                TextEntry::make('quick_position')
+                                                    ->label(__('hrppn.resources.employment.fields.position'))
+                                                    ->columnSpanFull()
+                                                    ->state(fn (?Employment $record): string => ($record instanceof Employment && $record->position !== null)
+                                                        ? $record->position->localized_name
+                                                        : '-'),
+                                            ]),
+                                    ]),
+
+                                Section::make(__('hrppn.resources.employment.sections.login_account'))
+                                    ->icon('heroicon-o-key')
+                                    ->iconColor('success')
+                                    ->compact()
+                                    ->columns(2)
+                                    ->hiddenOn('create')
+                                    ->schema([
+                                        TextEntry::make('login_status_display')
+                                            ->label(__('hrppn.resources.employment.login_account.status_label'))
+                                            ->badge()
+                                            ->state(function (?Employment $record): string {
+                                                $user = $record?->employee->user;
+                                                if (! $user instanceof User) {
+                                                    return __('hrppn.resources.employment.login_account.status_unlinked');
+                                                }
+
+                                                return $user->is_active
+                                                    ? __('hrppn.resources.employment.login_account.status_linked')
+                                                    : __('hrppn.resources.employment.login_account.status_disabled');
+                                            })
+                                            ->color(function (?Employment $record): string {
+                                                $user = $record?->employee->user;
+                                                if (! $user instanceof User) {
+                                                    return 'warning';
+                                                }
+
+                                                return $user->is_active ? 'success' : 'danger';
+                                            }),
+
+                                        TextEntry::make('login_role_display')
+                                            ->label(__('hrppn.resources.employment.login_account.role_label'))
+                                            ->badge()
+                                            ->color('primary')
+                                            ->state(function (?Employment $record): string {
+                                                if (! $record instanceof Employment) {
+                                                    return '-';
+                                                }
+
+                                                $user = $record->employee->user;
+                                                if (! $user instanceof User) {
+                                                    return '-';
+                                                }
+
+                                                app(PermissionRegistrar::class)->setPermissionsTeamId($record->branch_id);
+                                                $user->unsetRelation('roles');
+                                                $role = $user->getRoleNames()->first();
+
+                                                return $role !== null ? (SystemRole::tryFrom($role)?->getLabel() ?? $role) : '-';
+                                            }),
+
+                                        TextEntry::make('login_email_display')
+                                            ->label(__('hrppn.resources.employment.login_account.login_email_label'))
+                                            ->columnSpanFull()
+                                            ->state(function (?Employment $record): string {
+                                                $user = $record?->employee->user;
+
+                                                return $user instanceof User ? $user->email : '-';
+                                            })
+                                            ->copyable(fn (?Employment $record): bool => $record?->employee->user instanceof User),
+                                    ]),
+                            ]),
+
+                        Grid::make(1)
+                            ->columnSpan(['default' => 1, 'xl' => 8])
+                            ->schema([
+                                Section::make(__('hrppn.resources.employment.sections.personal'))
+                                    ->description(__('hrppn.resources.employment.sections.personal_desc'))
+                                    ->icon('heroicon-o-user-circle')
+                                    ->iconColor('primary')
+                                    ->compact()
+                                    ->columns(['default' => 1, 'sm' => 2])
                                     ->schema([
                                         TextInput::make('employee_data.full_name')
                                             ->label(__('hrppn.resources.employment.fields.full_name'))
@@ -220,129 +314,74 @@ class EmploymentResource extends Resource
                                             ->label(__('hrppn.resources.employment.fields.permanent_address'))
                                             ->maxLength(500),
                                     ]),
+
+                                Section::make(__('hrppn.resources.employment.sections.service'))
+                                    ->description(__('hrppn.resources.employment.sections.service_desc'))
+                                    ->icon('heroicon-o-briefcase')
+                                    ->iconColor('info')
+                                    ->compact()
+                                    ->columns(['default' => 1, 'sm' => 2])
+                                    ->schema([
+                                        TextInput::make('staff_no')
+                                            ->label(__('hrppn.resources.employment.fields.staff_no'))
+                                            ->maxLength(40)
+                                            ->unique(
+                                                ignoreRecord: true,
+                                                modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('branch_id', app(BranchContext::class)->id()),
+                                            )
+                                            ->helperText(fn (string $operation): ?string => $operation === 'create'
+                                                ? __('hrppn.resources.employment.helpers.staff_no_auto')
+                                                : null),
+
+                                        Select::make('status')
+                                            ->label(__('hrppn.resources.employment.fields.status'))
+                                            ->options(EmploymentStatus::options())
+                                            ->default(EmploymentStatus::Active->value)
+                                            ->required(),
+
+                                        Select::make('department_id')
+                                            ->label(__('hrppn.resources.employment.fields.department'))
+                                            ->relationship('department', 'name_ms')
+                                            ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->localized_name)
+                                            ->searchable(['name_ms', 'name_en'])
+                                            ->preload()
+                                            ->live(),
+
+                                        Select::make('position_id')
+                                            ->label(__('hrppn.resources.employment.fields.position'))
+                                            ->relationship('position', 'name_ms')
+                                            ->getOptionLabelFromRecordUsing(fn (Position $record): string => $record->localized_name)
+                                            ->searchable(['name_ms', 'name_en'])
+                                            ->preload(),
+
+                                        Select::make('employment_type_id')
+                                            ->label(__('hrppn.resources.employment.fields.employment_type'))
+                                            ->relationship('employmentType', 'name_ms')
+                                            ->getOptionLabelFromRecordUsing(fn (EmploymentType $record): string => $record->localized_name)
+                                            ->searchable(['name_ms', 'name_en'])
+                                            ->preload()
+                                            ->required(),
+
+                                        DatePicker::make('joined_at')
+                                            ->label(__('hrppn.resources.employment.fields.joined_at'))
+                                            ->displayFormat('d/m/Y')
+                                            ->default(now())
+                                            ->required(),
+
+                                        TextInput::make('current_basic_salary_rm')
+                                            ->label(__('hrppn.resources.employment.fields.current_basic_salary_rm'))
+                                            ->numeric()
+                                            ->prefix('RM')
+                                            ->minValue(0)
+                                            ->required()
+                                            ->disabledOn('edit'),
+
+                                        Select::make('supervisor_employment_id')
+                                            ->label(__('hrppn.resources.employment.fields.supervisor'))
+                                            ->relationship('supervisor', 'staff_no')
+                                            ->searchable(),
+                                    ]),
                             ]),
-                    ]),
-
-                Section::make(__('hrppn.resources.employment.sections.service'))
-                    ->description(__('hrppn.resources.employment.sections.service_desc'))
-                    ->icon('heroicon-o-briefcase')
-                    ->iconColor('info')
-                    ->compact()
-                    ->columnSpanFull()
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
-                    ->schema([
-                        TextInput::make('staff_no')
-                            ->label(__('hrppn.resources.employment.fields.staff_no'))
-                            ->maxLength(40)
-                            ->unique(
-                                ignoreRecord: true,
-                                modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('branch_id', app(BranchContext::class)->id()),
-                            )
-                            ->helperText(__('hrppn.resources.employment.helpers.staff_no_auto')),
-
-                        Select::make('department_id')
-                            ->label(__('hrppn.resources.employment.fields.department'))
-                            ->relationship('department', 'name_ms')
-                            ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->localized_name)
-                            ->searchable(['name_ms', 'name_en'])
-                            ->preload()
-                            ->live(),
-
-                        Select::make('position_id')
-                            ->label(__('hrppn.resources.employment.fields.position'))
-                            ->relationship('position', 'name_ms')
-                            ->getOptionLabelFromRecordUsing(fn (Position $record): string => $record->localized_name)
-                            ->searchable(['name_ms', 'name_en'])
-                            ->preload(),
-
-                        Select::make('employment_type_id')
-                            ->label(__('hrppn.resources.employment.fields.employment_type'))
-                            ->relationship('employmentType', 'name_ms')
-                            ->getOptionLabelFromRecordUsing(fn (EmploymentType $record): string => $record->localized_name)
-                            ->searchable(['name_ms', 'name_en'])
-                            ->preload()
-                            ->required(),
-
-                        Select::make('status')
-                            ->label(__('hrppn.resources.employment.fields.status'))
-                            ->options(EmploymentStatus::options())
-                            ->default(EmploymentStatus::Active->value)
-                            ->required(),
-
-                        DatePicker::make('joined_at')
-                            ->label(__('hrppn.resources.employment.fields.joined_at'))
-                            ->displayFormat('d/m/Y')
-                            ->default(now())
-                            ->required(),
-
-                        TextInput::make('current_basic_salary_rm')
-                            ->label(__('hrppn.resources.employment.fields.current_basic_salary_rm'))
-                            ->numeric()
-                            ->prefix('RM')
-                            ->minValue(0)
-                            ->required()
-                            ->disabledOn('edit'),
-                    ]),
-
-                Section::make(__('hrppn.resources.employment.sections.login_account'))
-                    ->icon('heroicon-o-key')
-                    ->iconColor('success')
-                    ->compact()
-                    ->columnSpanFull()
-                    ->columns(['default' => 1, 'md' => 3])
-                    ->hiddenOn('create')
-                    ->schema([
-                        TextEntry::make('login_status_display')
-                            ->label(__('hrppn.resources.employment.login_account.status_label'))
-                            ->badge()
-                            ->state(function (?Employment $record): string {
-                                $user = $record?->employee->user;
-                                if (! $user instanceof User) {
-                                    return __('hrppn.resources.employment.login_account.status_unlinked');
-                                }
-
-                                return $user->is_active
-                                    ? __('hrppn.resources.employment.login_account.status_linked')
-                                    : __('hrppn.resources.employment.login_account.status_disabled');
-                            })
-                            ->color(function (?Employment $record): string {
-                                $user = $record?->employee->user;
-                                if (! $user instanceof User) {
-                                    return 'warning';
-                                }
-
-                                return $user->is_active ? 'success' : 'danger';
-                            }),
-
-                        TextEntry::make('login_email_display')
-                            ->label(__('hrppn.resources.employment.login_account.login_email_label'))
-                            ->state(function (?Employment $record): string {
-                                $user = $record?->employee->user;
-
-                                return $user instanceof User ? $user->email : '-';
-                            })
-                            ->copyable(fn (?Employment $record): bool => $record?->employee->user instanceof User),
-
-                        TextEntry::make('login_role_display')
-                            ->label(__('hrppn.resources.employment.login_account.role_label'))
-                            ->badge()
-                            ->color('primary')
-                            ->state(function (?Employment $record): string {
-                                if (! $record instanceof Employment) {
-                                    return '-';
-                                }
-
-                                $user = $record->employee->user;
-                                if (! $user instanceof User) {
-                                    return '-';
-                                }
-
-                                app(PermissionRegistrar::class)->setPermissionsTeamId($record->branch_id);
-                                $user->unsetRelation('roles');
-                                $role = $user->getRoleNames()->first();
-
-                                return $role !== null ? (SystemRole::tryFrom($role)?->getLabel() ?? $role) : '-';
-                            }),
                     ]),
 
                 Section::make(__('hrppn.resources.employment.sections.statutory_bank'))
@@ -395,11 +434,6 @@ class EmploymentResource extends Resource
                             ->prefix('RM')
                             ->minValue(0)
                             ->default('0.00'),
-
-                        Select::make('supervisor_employment_id')
-                            ->label(__('hrppn.resources.employment.fields.supervisor'))
-                            ->relationship('supervisor', 'staff_no')
-                            ->searchable(),
 
                         Select::make('acting_supervisor_employment_id')
                             ->label(__('hrppn.resources.employment.fields.acting_supervisor'))
