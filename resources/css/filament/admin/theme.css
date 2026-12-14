@@ -419,9 +419,13 @@
 .fi-tabs:not(.fi-contained) {
     margin-inline: 0;
     width: fit-content;
-    border-radius: 0.375rem;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0.3rem;
+    border-radius: 0.625rem;
     border: 1px solid var(--dm-border);
-    box-shadow: none;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
 .fi-tabs.fi-contained {

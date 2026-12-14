@@ -4,20 +4,64 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Employments\Pages;
 
+use App\Filament\Resources\Employments\Actions\ManageStaffLoginAction;
 use App\Filament\Resources\Employments\EmploymentResource;
 use App\Models\Employment;
 use App\Support\MoneyHelper;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Contracts\Support\Htmlable;
 
 class ViewEmployment extends ViewRecord
 {
     protected static string $resource = EmploymentResource::class;
 
+    public function hasCombinedRelationManagerTabsWithContent(): bool
+    {
+        return true;
+    }
+
+    public function getContentTabLabel(): ?string
+    {
+        return __('hrppn.resources.employment.tabs.personal');
+    }
+
+    public function getContentTabIcon(): string
+    {
+        return 'heroicon-o-user-circle';
+    }
+
+    public function getTitle(): string|Htmlable
+    {
+        if ($this->record instanceof Employment) {
+            return $this->record->employee->full_name;
+        }
+
+        return parent::getTitle();
+    }
+
+    public function getSubheading(): string|Htmlable|null
+    {
+        if (! $this->record instanceof Employment) {
+            return null;
+        }
+
+        $parts = array_filter([
+            $this->record->staff_no,
+            $this->record->branch?->code,
+            $this->record->position?->localized_name,
+            $this->record->status->getLabel(),
+        ]);
+
+        return implode(' • ', $parts);
+    }
+
     protected function getHeaderActions(): array
     {
         return [
+            ManageStaffLoginAction::make(fn (): ?Employment => $this->record instanceof Employment ? $this->record : null),
+
             Action::make('salary_confirmation')
                 ->label(__('hrppn.resources.my_payslip.actions.salary_confirmation'))
                 ->icon('heroicon-o-document-text')

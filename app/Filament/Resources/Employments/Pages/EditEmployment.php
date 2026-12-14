@@ -9,6 +9,7 @@ use App\Actions\Employee\TerminateEmploymentAction;
 use App\Actions\Employee\UpdateBasicSalaryAction;
 use App\Enums\SalaryChangeReason;
 use App\Enums\TerminationReason;
+use App\Filament\Resources\Employments\Actions\ManageStaffLoginAction;
 use App\Filament\Resources\Employments\EmploymentResource;
 use App\Models\Branch;
 use App\Models\Employment;
@@ -23,6 +24,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
@@ -30,9 +32,51 @@ class EditEmployment extends EditRecord
 {
     protected static string $resource = EmploymentResource::class;
 
+    public function hasCombinedRelationManagerTabsWithContent(): bool
+    {
+        return true;
+    }
+
+    public function getContentTabLabel(): ?string
+    {
+        return __('hrppn.resources.employment.tabs.personal');
+    }
+
+    public function getContentTabIcon(): string
+    {
+        return 'heroicon-o-user-circle';
+    }
+
+    public function getTitle(): string|Htmlable
+    {
+        if ($this->record instanceof Employment) {
+            return $this->record->employee->full_name;
+        }
+
+        return parent::getTitle();
+    }
+
+    public function getSubheading(): string|Htmlable|null
+    {
+        if (! $this->record instanceof Employment) {
+            return null;
+        }
+
+        $parts = array_filter([
+            $this->record->staff_no,
+            $this->record->branch?->code,
+            $this->record->position?->localized_name,
+            $this->record->status->getLabel(),
+        ]);
+
+        return implode(' • ', $parts);
+    }
+
     protected function getHeaderActions(): array
     {
         return [
+            ManageStaffLoginAction::make(fn (): ?Employment => $this->record instanceof Employment ? $this->record : null),
+
             Action::make('updateSalary')
                 ->label(__('hrppn.resources.employment.actions.update_salary'))
                 ->icon('heroicon-o-banknotes')

@@ -8,6 +8,7 @@ use App\Enums\BranchType;
 use App\Enums\SystemRole;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Branch;
+use App\Models\Employee;
 use App\Models\User;
 use Filament\Actions\DeleteAction;
 use Filament\Facades\Filament;
@@ -22,6 +23,8 @@ class EditUser extends EditRecord
 
     protected ?string $selectedRole = null;
 
+    protected ?int $selectedEmployeeId = null;
+
     protected function getHeaderActions(): array
     {
         return [
@@ -34,7 +37,10 @@ class EditUser extends EditRecord
         $this->selectedRole = isset($data['role_name']) && is_string($data['role_name'])
             ? $data['role_name']
             : null;
-        unset($data['role_name']);
+        $this->selectedEmployeeId = filled($data['employee_id'] ?? null)
+            ? (int) $data['employee_id']
+            : null;
+        unset($data['role_name'], $data['employee_id']);
 
         return $data;
     }
@@ -81,5 +87,16 @@ class EditUser extends EditRecord
         }
 
         app(PermissionRegistrar::class)->setPermissionsTeamId($tenant->getKey());
+
+        Employee::query()
+            ->where('user_id', $record->getKey())
+            ->when($this->selectedEmployeeId !== null, fn ($q) => $q->whereKeyNot($this->selectedEmployeeId))
+            ->update(['user_id' => null]);
+
+        if ($this->selectedEmployeeId !== null) {
+            Employee::query()
+                ->whereKey($this->selectedEmployeeId)
+                ->update(['user_id' => $record->getKey()]);
+        }
     }
 }

@@ -31,6 +31,11 @@ class DocumentsRelationManager extends RelationManager
         return __('hrppn.relations.documents.title');
     }
 
+    public static function getIcon(Model $ownerRecord, string $pageClass): string
+    {
+        return 'heroicon-o-folder-open';
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema

@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Employee\SyncStaffUserAccountAction;
+use App\Enums\SystemRole;
+use App\Filament\Pages\MyAttendance;
+use App\Filament\Pages\MyProfile;
+use App\Filament\Resources\Employments\Pages\EditEmployment;
+use App\Filament\Resources\Employments\Pages\ViewEmployment;
+use App\Filament\Resources\MyClaims\MyClaimResource;
+use App\Filament\Resources\MyPayslips\MyPayslipResource;
+use App\Models\Branch;
+use App\Models\Employment;
+use App\Models\User;
+use App\Support\BranchContext;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Spatie\Permission\PermissionRegistrar;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->seed();
+});
+
+it('displays top combined tabs with personal info as default tab on staff view and edit pages', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    $hrPpn->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var Employment $employment */
+    $employment = Employment::query()
+        ->withoutGlobalScope('branch')
+        ->where('branch_id', $ppn->getKey())
+        ->orderBy('id')
+        ->firstOrFail();
+
+    $this->actingAs($hrPpn);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    Livewire::test(ViewEmployment::class, ['record' => $employment->getRouteKey()])
+        ->assertOk()
+        ->assertSet('activeRelationManager', '')
+        ->assertSee($employment->employee->full_name)
+        ->assertSee(__('hrppn.resources.employment.tabs.personal'))
+        ->assertSee(__('hrppn.resources.employment.tabs.service_salary'))
+        ->assertSee(__('hrppn.resources.employment.tabs.family_emergency'));
+
+    Livewire::test(EditEmployment::class, ['record' => $employment->getRouteKey()])
+        ->assertOk()
+        ->assertSet('activeRelationManager', '')
+        ->assertSee($employment->employee->full_name)
+        ->assertSee(__('hrppn.resources.employment.sections.personal'))
+        ->assertSee(__('hrppn.resources.employment.sections.login_account'));
+});
+
+it('allows HR to create and link a staff login account from employment page unlocking payslips, claims, and attendance', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    $hrPpn->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var Employment $employment */
+    $employment = Employment::query()
+        ->withoutGlobalScope('branch')
+        ->where('branch_id', $ppn->getKey())
+        ->whereHas('employee', fn ($q) => $q->whereNull('user_id'))
+        ->orderBy('id')
+        ->firstOrFail();
+
+    $this->actingAs($hrPpn);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    $loginEmail = 'ahmad.staf@ppn.test';
+
+    Livewire::test(EditEmployment::class, ['record' => $employment->getRouteKey()])
+        ->callAction('manageStaffLogin', data: [
+            'mode' => 'create',
+            'name' => $employment->employee->full_name,
+            'email' => $loginEmail,
+            'password' => 'StafPpn@2026!',
+            'role_name' => SystemRole::Staff->value,
+            'is_active' => true,
+        ])
+        ->assertHasNoActionErrors();
+
+    $employment->refresh();
+    $employee = $employment->employee->fresh();
+    expect($employee?->user_id)->not->toBeNull();
+
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', $loginEmail)->firstOrFail();
+    expect($staffUser->branches()->whereKey($ppn->getKey())->exists())->toBeTrue();
+
+    // Non-SuperAdmin cannot escalate a staff account to SuperAdmin
+    $sanitized = app(SyncStaffUserAccountAction::class)->execute($employment, [
+        'mode' => 'create',
+        'name' => $staffUser->name,
+        'email' => $loginEmail,
+        'role_name' => SystemRole::SuperAdmin->value,
+        'is_active' => true,
+    ], $hrPpn);
+    expect($sanitized->isSuperAdmin())->toBeFalse();
+
+    // Newly created staff user can access self-service portal modules
+    $this->actingAs($staffUser);
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    $this->get(MyPayslipResource::getUrl('index', ['tenant' => $ppn]))->assertOk();
+    $this->get(MyClaimResource::getUrl('index', ['tenant' => $ppn]))->assertOk();
+    $this->get(MyAttendance::getUrl(['tenant' => $ppn]))->assertOk();
+    $this->get(MyProfile::getUrl(['tenant' => $ppn]))->assertOk();
+});

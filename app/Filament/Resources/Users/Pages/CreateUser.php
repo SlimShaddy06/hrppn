@@ -8,6 +8,7 @@ use App\Enums\BranchType;
 use App\Enums\SystemRole;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Branch;
+use App\Models\Employee;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Resources\Pages\CreateRecord;
@@ -21,12 +22,17 @@ class CreateUser extends CreateRecord
 
     protected ?string $selectedRole = null;
 
+    protected ?int $selectedEmployeeId = null;
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $this->selectedRole = isset($data['role_name']) && is_string($data['role_name'])
             ? $data['role_name']
             : null;
-        unset($data['role_name']);
+        $this->selectedEmployeeId = filled($data['employee_id'] ?? null)
+            ? (int) $data['employee_id']
+            : null;
+        unset($data['role_name'], $data['employee_id']);
 
         return $data;
     }
@@ -75,6 +81,12 @@ class CreateUser extends CreateRecord
         }
 
         app(PermissionRegistrar::class)->setPermissionsTeamId($tenant->getKey());
+
+        if ($this->selectedEmployeeId !== null) {
+            Employee::query()
+                ->whereKey($this->selectedEmployeeId)
+                ->update(['user_id' => $record->getKey()]);
+        }
     }
 
     protected function getRedirectUrl(): string

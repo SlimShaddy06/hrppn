@@ -10,6 +10,7 @@ use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Models\Branch;
+use App\Models\Employee;
 use App\Models\User;
 use App\Support\BranchContext;
 use BackedEnum;
@@ -170,6 +171,50 @@ class UserResource extends Resource
                                 return $tenant instanceof Branch ? [$tenant->getKey()] : [];
                             })
                             ->required(),
+
+                        Select::make('employee_id')
+                            ->label(__('hrppn.resources.user.fields.linked_employee'))
+                            ->helperText(__('hrppn.resources.user.fields.linked_employee_helper'))
+                            ->options(function (?User $record): array {
+                                $tenant = Filament::getTenant();
+                                /** @var User|null $actor */
+                                $actor = Auth::user();
+
+                                return Employee::query()
+                                    ->where(function ($query) use ($record): void {
+                                        $query->whereNull('user_id');
+                                        if ($record !== null) {
+                                            $query->orWhere('user_id', $record->getKey());
+                                        }
+                                    })
+                                    ->whereHas('employments', function (Builder $query) use ($tenant, $actor): void {
+                                        $query->where('is_archived', false);
+
+                                        if (($actor === null || ! $actor->isStateWideUser()) && $tenant instanceof Branch) {
+                                            $query->where('branch_id', $tenant->getKey());
+                                        }
+                                    })
+                                    ->with('activeEmployment')
+                                    ->orderBy('full_name')
+                                    ->get()
+                                    ->mapWithKeys(function (Employee $emp): array {
+                                        $staffNo = $emp->activeEmployment?->staff_no;
+
+                                        return [$emp->getKey() => $staffNo !== null ? "{$staffNo} — {$emp->full_name}" : $emp->full_name];
+                                    })
+                                    ->all();
+                            })
+                            ->searchable()
+                            ->nullable()
+                            ->afterStateHydrated(function (Select $component, ?User $record): void {
+                                if ($record === null) {
+                                    return;
+                                }
+
+                                $component->state($record->employee?->getKey());
+                            })
+                            ->dehydrated(true)
+                            ->columnSpanFull(),
                     ]),
             ]);
     }
@@ -192,6 +237,11 @@ class UserResource extends Resource
                     ->label(__('hrppn.resources.user.fields.branches'))
                     ->badge()
                     ->color('gray'),
+
+                TextColumn::make('employee.full_name')
+                    ->label(__('hrppn.resources.user.fields.linked_employee'))
+                    ->placeholder('-')
+                    ->toggleable(),
 
                 TextColumn::make('roles.name')
                     ->label(__('hrppn.resources.user.fields.role'))
