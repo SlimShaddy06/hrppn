@@ -1,0 +1,62 @@
+#!/bin/sh
+set -e
+
+cd /var/www/html
+
+mkdir -p \
+    storage/app/private \
+    storage/app/public \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/logs \
+    bootstrap/cache
+
+chown -R www-data:www-data storage bootstrap/cache
+
+if [ "${DB_CONNECTION:-pgsql}" = "pgsql" ] && [ -n "${DB_HOST:-}" ]; then
+    echo "Waiting for PostgreSQL at ${DB_HOST}:${DB_PORT:-5432}..."
+    tries=0
+    until nc -z "${DB_HOST}" "${DB_PORT:-5432}" >/dev/null 2>&1; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 30 ]; then
+            echo "PostgreSQL connection timeout." >&2
+            exit 1
+        fi
+        sleep 1
+    done
+fi
+
+if [ "${DB_CONNECTION:-pgsql}" = "sqlite" ] && [ -n "${DB_DATABASE:-}" ]; then
+    mkdir -p "$(dirname "${DB_DATABASE}")"
+    touch "${DB_DATABASE}"
+    chown -R www-data:www-data "$(dirname "${DB_DATABASE}")"
+fi
+
+php artisan storage:link --force >/dev/null 2>&1 || true
+
+if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
+    php artisan migrate --force --no-interaction
+fi
+
+if [ "${AUTO_SEED_EMPTY:-true}" = "true" ]; then
+    user_count=$(php -r '
+        require "vendor/autoload.php";
+        $app = require "bootstrap/app.php";
+        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        echo \App\Models\User::query()->count();
+    ' 2>/dev/null || echo "1")
+
+    if [ "$user_count" = "0" ]; then
+        echo "Empty database detected. Running initial db:seed..."
+        php artisan db:seed --force --no-interaction
+    fi
+fi
+
+php artisan optimize:clear >/dev/null 2>&1 || true
+php artisan filament:optimize
+
+chown -R www-data:www-data storage bootstrap/cache
+
+php-fpm -D
+exec nginx -g "daemon off;"

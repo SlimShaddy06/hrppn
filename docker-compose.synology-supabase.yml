@@ -1,0 +1,37 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hrppn-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - ./data/storage/app:/var/www/html/storage/app
+      - ./data/storage/logs:/var/www/html/storage/logs
+    networks:
+      - hrppn-net
+
+  # Pilihan: Akses HTTPS dari luar tanpa port forwarding router (Cloudflare Tunnel)
+  # 1. Cipta tunnel di Cloudflare Zero Trust -> Networks -> Tunnels -> Docker
+  # 2. Arahkan Public Hostname ke Service URL: http://hrppn-app:8080
+  # 3. Buang tanda '#' di bawah dan isi TUNNEL_TOKEN dalam .env
+  #
+  # cloudflared:
+  #   image: cloudflare/cloudflared:latest
+  #   container_name: hrppn-tunnel
+  #   restart: unless-stopped
+  #   command: tunnel --no-autoupdate run
+  #   environment:
+  #     TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+  #   depends_on:
+  #     - app
+  #   networks:
+  #     - hrppn-net
+
+networks:
+  hrppn-net:
+    driver: bridge

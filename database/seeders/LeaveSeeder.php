@@ -8,6 +8,7 @@ use App\Enums\EmploymentStatus;
 use App\Models\Branch;
 use App\Models\Employment;
 use App\Models\LeaveApplication;
+use App\Models\LeaveEntitlement;
 use App\Models\LeavePolicy;
 use App\Models\LeaveType;
 use App\Models\User;
@@ -177,17 +178,53 @@ class LeaveSeeder extends Seeder
                 ['max_service_years' => null, 'annual_days' => 20.0, 'prorate_new_joiner' => false, 'is_active' => true],
             );
 
+            /** @var array<string, array{entitled_days: int, used_days: int}> $ppnQuotas */
+            $ppnQuotas = [];
+            if ($branch->code === 'PPN') {
+                /** @var list<array{staff_no: string, entitled_days: int, used_days: int}> $ppnRows */
+                $ppnRows = require database_path('seeders/data/ppn_staff.php');
+                foreach ($ppnRows as $row) {
+                    $ppnQuotas[$row['staff_no']] = [
+                        'entitled_days' => (int) $row['entitled_days'],
+                        'used_days' => (int) $row['used_days'],
+                    ];
+                }
+            }
+
             $employments = Employment::query()
+                ->with('employee')
                 ->where('is_archived', false)
                 ->where('status', EmploymentStatus::Active->value)
                 ->get();
 
             foreach ($employments as $employment) {
                 $entitlementService->ensureYearEntitlements($employment, $year);
+
+                if (isset($ppnQuotas[$employment->staff_no])) {
+                    $quota = $ppnQuotas[$employment->staff_no];
+                    LeaveEntitlement::query()
+                        ->withoutGlobalScope('branch')
+                        ->where('employment_id', $employment->getKey())
+                        ->where('leave_type_id', $annual->getKey())
+                        ->where('year', $year)
+                        ->update([
+                            'entitled_days' => (float) $quota['entitled_days'],
+                            'used_days' => (float) $quota['used_days'],
+                            'pending_days' => 0.0,
+                        ]);
+                }
             }
 
-            // Seed one sample approved annual leave for the first linked staff (or first active employment)
-            $sampleEmployment = $employments->first(fn (Employment $emp): bool => $emp->employee->user_id !== null)
+            if ($branch->code === 'PPN') {
+                continue;
+            }
+
+            // Seed one sample approved annual leave for PPK demo staff (prioritizing staf.bst@ppn.test)
+            $staffUserId = User::query()->where('email', 'staf.bst@ppn.test')->value('id');
+            $sampleEmployment = ($staffUserId !== null
+                ? $employments->first(fn (Employment $emp): bool => $emp->employee->user_id === $staffUserId)
+                : null)
+                ?? $employments->first(fn (Employment $emp): bool => $emp->employee->user_id !== null)
                 ?? $employments->first();
 
             if ($sampleEmployment !== null && ! LeaveApplication::query()->exists()) {
