@@ -177,7 +177,7 @@ class EmploymentResource extends Resource
                                             ->imageEditor()
                                             ->imageEditorAspectRatios(['1:1'])
                                             ->imagePreviewHeight('220')
-                                            ->alignCenter()
+                                            ->alignStart()
                                             ->maxSize(51200)
                                             ->extraAttributes(['class' => 'hrppn-square-photo-upload'])
                                             ->saveUploadedFileUsing(function (BaseFileUpload $component, TemporaryUploadedFile $file): ?string {

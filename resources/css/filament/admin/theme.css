@@ -586,8 +586,14 @@
 }
 
 .hrppn-square-photo-upload {
+    width: 100%;
     max-width: 14.5rem;
-    margin-inline: auto;
+    margin-inline: 0 auto;
+}
+
+.hrppn-square-photo-upload .fi-fo-file-upload-input-ctn,
+.hrppn-square-photo-upload .filepond--root {
+    margin-inline: 0 !important;
 }
 
 .hrppn-square-photo-upload .filepond--root,
