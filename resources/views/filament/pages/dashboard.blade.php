@@ -275,9 +275,22 @@
                 {{-- Bottom-Left: Weekly Calendar & Milestones --}}
                 <div class="flex flex-col rounded-md border border-[#dfe4f1] bg-white lg:col-span-8 dark:border-white/10 dark:bg-[#202530]">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#dfe4f1] bg-[#f8f9fc] px-5 py-3.5 dark:border-white/10 dark:bg-[#242933]">
-                        <h2 class="text-sm font-semibold text-[#343a40] dark:text-white">
-                            {{ __('hrppn.dashboard.weekly_calendar') }}
-                        </h2>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="text-sm font-semibold text-[#343a40] dark:text-white">
+                                {{ __('hrppn.dashboard.weekly_calendar') }}
+                            </h2>
+                            @if ($this->createCalendarEventAction->isVisible())
+                                {{ $this->createCalendarEventAction }}
+                            @endif
+                            @if (! empty($calendarEventsUrl))
+                                <a
+                                    href="{{ $calendarEventsUrl }}"
+                                    class="inline-flex items-center gap-1 rounded border border-[#dfe4f1] bg-white px-2 py-0.5 text-[11px] font-medium text-[#343a40] transition hover:border-[#0665d0] hover:text-[#0665d0] dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:text-sky-300"
+                                >
+                                    <span>{{ __('hrppn.dashboard.manage_calendar_events') }}</span>
+                                </a>
+                            @endif
+                        </div>
                         <div class="inline-flex items-center gap-2 text-xs font-semibold text-[#343a40] dark:text-slate-200">
                             <button type="button" wire:click="previousWeek" class="rounded p-1 hover:bg-[#e8ecf5] dark:hover:bg-white/10" aria-label="Previous week">
                                 <x-filament::icon icon="heroicon-o-chevron-left" class="h-4 w-4" />
@@ -537,10 +550,23 @@
                                     ])>
                                         {{ $day['date']->locale(app()->getLocale())->translatedFormat('D d/m') }}
                                     </div>
-                                    <div class="p-2 text-center">
+                                    <div class="flex flex-1 flex-col gap-1.5 p-2 text-center">
                                         <span class="text-[10px] font-medium text-slate-500 dark:text-slate-400">
                                             {{ $day['isRestDay'] ? __('hrppn.dashboard.rest_day') : __('hrppn.dashboard.working_day') }}
                                         </span>
+                                        @foreach ($day['events'] as $evt)
+                                            @php
+                                                $chipColor = match ($evt['color']) {
+                                                    'accent' => 'bg-[#d45f3b] text-white',
+                                                    'teal' => 'bg-[#14b8a6] text-white',
+                                                    'cobalt' => 'bg-[#0665d0] text-white',
+                                                    default => 'bg-[#2a303c] text-white',
+                                                };
+                                            @endphp
+                                            <span class="{{ $chipColor }} rounded px-1.5 py-0.5 text-left text-[10px] font-semibold leading-tight" title="{{ $evt['label'] }}">
+                                                {{ \Illuminate\Support\Str::limit($evt['label'], 24) }}
+                                            </span>
+                                        @endforeach
                                     </div>
                                 </div>
                             @endforeach

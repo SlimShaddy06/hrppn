@@ -12,6 +12,7 @@ use App\Enums\SystemRole;
 use App\Enums\TransferStatus;
 use App\Filament\Resources\Activities\ActivityResource;
 use App\Filament\Resources\BranchTransfers\BranchTransferResource;
+use App\Filament\Resources\CalendarEvents\CalendarEventResource;
 use App\Filament\Resources\Employments\EmploymentResource;
 use App\Filament\Resources\LeaveApplications\LeaveApplicationResource;
 use App\Filament\Resources\MyClaims\MyClaimResource;
@@ -22,6 +23,7 @@ use App\Filament\Resources\Positions\PositionResource;
 use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\BranchTransfer;
+use App\Models\CalendarEvent;
 use App\Models\Department;
 use App\Models\EmployeeDocument;
 use App\Models\Employment;
@@ -30,10 +32,19 @@ use App\Models\LeaveApplication;
 use App\Models\LeaveEntitlement;
 use App\Models\PayrollItem;
 use App\Models\Position;
+use App\Models\PublicHoliday;
 use App\Models\ServiceEvent;
 use App\Models\User;
+use App\Support\BranchContext;
 use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
@@ -62,6 +73,91 @@ class Dashboard extends BaseDashboard
     public function currentWeek(): void
     {
         $this->weekOffset = 0;
+    }
+
+    public function createCalendarEventAction(): Action
+    {
+        return Action::make('createCalendarEvent')
+            ->label(__('hrppn.dashboard.add_calendar_event'))
+            ->icon('heroicon-o-plus')
+            ->size('xs')
+            ->color('primary')
+            ->visible(fn (): bool => $this->isCurrentUserAdmin())
+            ->schema([
+                TextInput::make('title')
+                    ->label(__('hrppn.resources.calendar_event.fields.title'))
+                    ->required()
+                    ->maxLength(255),
+                DatePicker::make('event_date')
+                    ->label(__('hrppn.resources.calendar_event.fields.event_date'))
+                    ->required()
+                    ->default(CarbonImmutable::now('Asia/Kuala_Lumpur')->toDateString()),
+                DatePicker::make('end_date')
+                    ->label(__('hrppn.resources.calendar_event.fields.end_date'))
+                    ->afterOrEqual('event_date'),
+                Select::make('color')
+                    ->label(__('hrppn.resources.calendar_event.fields.color'))
+                    ->options([
+                        'cobalt' => __('hrppn.resources.calendar_event.colors.cobalt'),
+                        'teal' => __('hrppn.resources.calendar_event.colors.teal'),
+                        'accent' => __('hrppn.resources.calendar_event.colors.accent'),
+                        'navy' => __('hrppn.resources.calendar_event.colors.navy'),
+                    ])
+                    ->default('cobalt')
+                    ->required(),
+                Toggle::make('is_global')
+                    ->label(__('hrppn.resources.calendar_event.fields.is_global'))
+                    ->default(false)
+                    ->visible(fn (): bool => $this->canManageGlobalCalendarEvents()),
+                Textarea::make('description')
+                    ->label(__('hrppn.resources.calendar_event.fields.description'))
+                    ->rows(2),
+            ])
+            ->action(function (array $data): void {
+                /** @var User|null $actor */
+                $actor = Auth::user();
+                if ($actor === null || ! $this->isCurrentUserAdmin()) {
+                    return;
+                }
+
+                $isGlobal = (bool) ($data['is_global'] ?? false);
+                $branchId = ($isGlobal && $this->canManageGlobalCalendarEvents())
+                    ? null
+                    : app(BranchContext::class)->id();
+
+                CalendarEvent::query()->create([
+                    'branch_id' => $branchId,
+                    'title' => (string) $data['title'],
+                    'event_date' => $data['event_date'],
+                    'end_date' => $data['end_date'] ?? null,
+                    'color' => (string) ($data['color'] ?? 'cobalt'),
+                    'description' => $data['description'] ?? null,
+                ]);
+
+                Notification::make()
+                    ->title(__('hrppn.dashboard.calendar_event_created'))
+                    ->success()
+                    ->send();
+            });
+    }
+
+    protected function canManageGlobalCalendarEvents(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user !== null && ($user->isStateWideUser() || $user->hasAnyBranchRole([SystemRole::HrPpn->value]));
+    }
+
+    protected function isCurrentUserAdmin(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user !== null && ($user->isStateWideUser() || $user->hasRole([
+            SystemRole::HrPpn->value,
+            SystemRole::BranchAdmin->value,
+        ]));
     }
 
     /**
@@ -98,7 +194,13 @@ class Dashboard extends BaseDashboard
         $weekEnd = $weekStart->endOfWeek();
         $weekendDays = $tenant instanceof Branch ? $tenant->weekend_days : ['friday', 'saturday'];
 
-        $calendarDays = $this->buildCalendarDays($weekStart, $weekendDays, $isHqView, $isAdminView);
+        $calendarDays = $this->buildCalendarDays(
+            weekStart: $weekStart,
+            weekendDays: $weekendDays,
+            isHqView: $isHqView,
+            isAdminView: $isAdminView,
+            branchId: $tenant instanceof Branch ? $tenant->getKey() : null,
+        );
 
         if (! $isAdminView) {
             $linkedEmployment = $user !== null
@@ -225,6 +327,7 @@ class Dashboard extends BaseDashboard
             'positionsUrl' => PositionResource::getUrl('index'),
             'activitiesUrl' => ActivityResource::getUrl('index'),
             'transfersUrl' => BranchTransferResource::getUrl('index'),
+            'calendarEventsUrl' => CalendarEventResource::canViewAny() ? CalendarEventResource::getUrl('index') : null,
         ];
     }
 
@@ -382,13 +485,52 @@ class Dashboard extends BaseDashboard
      * @param  array<int, string>  $weekendDays
      * @return list<array{date: CarbonImmutable, isToday: bool, isRestDay: bool, events: list<array{label: string, color: string}>}>
      */
-    protected function buildCalendarDays(CarbonImmutable $weekStart, array $weekendDays, bool $isHqView, bool $isAdminView): array
+    protected function buildCalendarDays(CarbonImmutable $weekStart, array $weekendDays, bool $isHqView, bool $isAdminView, ?int $branchId = null): array
     {
         $weekEnd = $weekStart->endOfWeek();
         $todayString = CarbonImmutable::now('Asia/Kuala_Lumpur')->toDateString();
 
         /** @var array<string, list<array{label: string, color: string}>> $eventsByDate */
         $eventsByDate = [];
+
+        $holidays = PublicHoliday::query()
+            ->where('is_active', true)
+            ->whereBetween('date', [$weekStart->toDateString(), $weekEnd->toDateString()])
+            ->forBranch($isHqView ? null : $branchId)
+            ->get();
+
+        foreach ($holidays as $holiday) {
+            $eventsByDate[$holiday->date->toDateString()][] = [
+                'label' => $holiday->localized_name.' ('.__('hrppn.dashboard.public_holiday_label').')',
+                'color' => 'teal',
+            ];
+        }
+
+        $calendarEvents = CalendarEvent::query()
+            ->with('branch')
+            ->inDateRange($weekStart, $weekEnd)
+            ->forBranch($isHqView ? null : $branchId)
+            ->orderBy('event_date')
+            ->get();
+
+        foreach ($calendarEvents as $calendarEvent) {
+            $startDay = $calendarEvent->event_date->toImmutable();
+            $endDay = ($calendarEvent->end_date ?? $calendarEvent->event_date)->toImmutable();
+            $cursor = $startDay->lt($weekStart) ? $weekStart : $startDay;
+            $limit = $endDay->gt($weekEnd) ? $weekEnd : $endDay;
+
+            $prefix = ($isHqView && $calendarEvent->branch !== null)
+                ? '['.$calendarEvent->branch->code.'] '
+                : '';
+
+            while ($cursor->lte($limit)) {
+                $eventsByDate[$cursor->toDateString()][] = [
+                    'label' => $prefix.$calendarEvent->title,
+                    'color' => $calendarEvent->color,
+                ];
+                $cursor = $cursor->addDay();
+            }
+        }
 
         if ($isAdminView) {
             $milestoneQuery = Employment::query()
