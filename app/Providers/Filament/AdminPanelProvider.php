@@ -39,6 +39,8 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->brandName(fn (): string => __('hrppn.app.name'))
+            ->brandLogo(fn () => view('filament.components.sidebar-brand-logo'))
+            ->brandLogoHeight('2.75rem')
             ->login(Login::class)
             ->profile()
             ->multiFactorAuthentication(
