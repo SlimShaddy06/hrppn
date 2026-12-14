@@ -16,6 +16,8 @@ use App\Models\User;
 use App\Support\BranchContext;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -123,4 +125,48 @@ it('allows HR to create and link a staff login account from employment page unlo
     $this->get(MyClaimResource::getUrl('index', ['tenant' => $ppn]))->assertOk();
     $this->get(MyAttendance::getUrl(['tenant' => $ppn]))->assertOk();
     $this->get(MyProfile::getUrl(['tenant' => $ppn]))->assertOk();
+});
+
+it('resizes, center-crops to square, and compresses oversized staff photos automatically', function (): void {
+    Storage::fake('public');
+
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    $hrPpn->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var Employment $employment */
+    $employment = Employment::query()
+        ->withoutGlobalScope('branch')
+        ->where('branch_id', $ppn->getKey())
+        ->orderBy('id')
+        ->firstOrFail();
+
+    $this->actingAs($hrPpn);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    $largePhoto = UploadedFile::fake()->image('big-portrait.png', 1800, 1200);
+
+    Livewire::test(EditEmployment::class, ['record' => $employment->getRouteKey()])
+        ->fillForm([
+            'employee_data.photo_path' => $largePhoto,
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $savedPath = (string) $employment->employee->fresh()?->photo_path;
+    expect($savedPath)->toStartWith('employee-photos/')->toEndWith('.jpg');
+    Storage::disk('public')->assertExists($savedPath);
+
+    $storedBytes = Storage::disk('public')->get($savedPath);
+    expect(is_string($storedBytes))->toBeTrue();
+
+    $dimensions = getimagesizefromstring((string) $storedBytes);
+    expect($dimensions)->toBeArray();
+    expect($dimensions[0])->toBe(600);
+    expect($dimensions[1])->toBe(600);
 });

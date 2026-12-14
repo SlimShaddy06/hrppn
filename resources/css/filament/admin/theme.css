@@ -585,6 +585,16 @@
     margin-bottom: 1.25rem;
 }
 
+.hrppn-square-photo-upload {
+    max-width: 14.5rem;
+    margin-inline: auto;
+}
+
+.hrppn-square-photo-upload .filepond--root,
+.hrppn-square-photo-upload .filepond--panel-root {
+    border-radius: 0.75rem !important;
+}
+
 .fi-simple-main .fi-simple-header-heading {
     font-size: 1.45rem;
     font-weight: 700;

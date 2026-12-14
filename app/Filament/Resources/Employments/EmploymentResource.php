@@ -32,12 +32,14 @@ use App\Models\Position;
 use App\Models\Unit;
 use App\Models\User;
 use App\Support\BranchContext;
+use App\Support\EmployeePhotoOptimizer;
 use App\Support\MalaysianIcParser;
 use App\Support\MoneyHelper;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\BaseFileUpload;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -62,6 +64,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Unique;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Spatie\Permission\PermissionRegistrar;
 
 class EmploymentResource extends Resource
@@ -171,11 +174,25 @@ class EmploymentResource extends Resource
                                             ->disk('public')
                                             ->directory('employee-photos')
                                             ->image()
-                                            ->avatar()
-                                            ->alignCenter()
                                             ->imageEditor()
-                                            ->circleCropper()
-                                            ->maxSize(2048),
+                                            ->imageEditorAspectRatios(['1:1'])
+                                            ->imagePreviewHeight('220')
+                                            ->alignCenter()
+                                            ->maxSize(51200)
+                                            ->extraAttributes(['class' => 'hrppn-square-photo-upload'])
+                                            ->saveUploadedFileUsing(function (BaseFileUpload $component, TemporaryUploadedFile $file): ?string {
+                                                $optimizedPath = EmployeePhotoOptimizer::storeOptimized(
+                                                    file: $file,
+                                                    disk: $component->getDiskName(),
+                                                    directory: (string) $component->getDirectory(),
+                                                );
+
+                                                if ($optimizedPath !== null) {
+                                                    return $optimizedPath;
+                                                }
+
+                                                return $component->saveUploadedFile($file);
+                                            }),
 
                                         Grid::make(2)
                                             ->hiddenOn('create')
@@ -545,7 +562,8 @@ class EmploymentResource extends Resource
                 ImageColumn::make('employee.photo_path')
                     ->label(__('hrppn.resources.employment.fields.photo'))
                     ->disk('public')
-                    ->circular()
+                    ->square()
+                    ->imageSize(40)
                     ->toggleable(),
 
                 TextColumn::make('employee.full_name')
