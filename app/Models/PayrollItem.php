@@ -95,11 +95,19 @@ class PayrollItem extends Model
     ];
 
     /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'income_tax_no',
+    ];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
+            'income_tax_no' => 'encrypted',
             'basic_salary_sen' => 'integer',
             'prorate_ratio' => 'float',
             'total_allowances_sen' => 'integer',

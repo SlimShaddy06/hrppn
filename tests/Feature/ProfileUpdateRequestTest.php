@@ -82,13 +82,17 @@ it('allows staff to submit profile/bank/phone/address updates and applies them u
     expect($employee->bank_name)->toBe('Bank Islam Malaysia');
     expect($employee->bank_account_no)->toBe('13017020998877');
 
-    // Activity log recorded on Employee update
-    $auditExists = Activity::query()
+    // Activity log recorded on Employee update without exposing plaintext bank_account_no
+    /** @var Activity $audit */
+    $audit = Activity::query()
         ->where('subject_type', Employee::class)
         ->where('subject_id', $employee->getKey())
         ->where('event', 'updated')
-        ->exists();
-    expect($auditExists)->toBeTrue();
+        ->latest('id')
+        ->firstOrFail();
+
+    $rawActivityProps = (string) DB::table('activity_log')->where('id', $audit->getKey())->value('properties');
+    expect($rawActivityProps)->not->toContain('13017020998877');
 });
 
 it('handles rejection, staff cancellation, and branch isolation for profile update approvals', function (): void {

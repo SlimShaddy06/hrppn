@@ -164,7 +164,6 @@ class Employee extends Model
                 'zakat_amount_sen',
                 'epf_employee_rate',
                 'bank_name',
-                'bank_account_no',
             ])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
