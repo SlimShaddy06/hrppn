@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\EnforceSessionTimeout;
@@ -13,6 +14,7 @@ use App\Http\Middleware\SetUserLocale;
 use App\Models\Branch;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -23,6 +25,7 @@ use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\Support\Enums\Width;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -42,7 +45,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(fn () => view('filament.components.sidebar-brand-logo'))
             ->brandLogoHeight('2.75rem')
             ->login(Login::class)
-            ->profile()
+            ->profile(EditProfile::class, isSimple: true)
             ->multiFactorAuthentication(
                 [
                     AppAuthentication::make()->recoverable(),
@@ -100,11 +103,15 @@ class AdminPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::SIMPLE_LAYOUT_START,
-                fn () => view('filament.components.login-locale-bar'),
+                fn (): View|string => (! Filament::auth()->check())
+                    ? view('filament.components.login-locale-bar')
+                    : '',
             )
             ->renderHook(
                 PanelsRenderHook::SIMPLE_PAGE_START,
-                fn () => view('filament.components.login-branding'),
+                fn (): View|string => request()->routeIs('filament.admin.auth.login')
+                    ? view('filament.components.login-branding')
+                    : '',
             )
             ->renderHook(
                 PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,

@@ -43,6 +43,27 @@ return [
         'two_factor_required_banner' => 'Two-Factor Authentication (2FA) is mandatory for administrative roles before continuing.',
     ],
 
+    'account_profile' => [
+        'title' => 'My Account & Security',
+        'subheading' => 'Manage your sign-in details, interface language, password, and two-factor authentication.',
+        'summary_section' => 'Account Summary',
+        'account_section' => 'Account Info & Language',
+        'account_section_desc' => 'Display name, login email address, and preferred interface language.',
+        'password_section' => 'Change Password',
+        'password_section_desc' => 'Leave these fields blank if you do not wish to change your current password.',
+        'role' => 'Role',
+        'branches' => 'Branches',
+        'status' => 'Account Status',
+        'active' => 'Active',
+        'inactive' => 'Inactive',
+        'two_factor' => '2FA Status',
+        'two_factor_on' => 'Enabled',
+        'two_factor_off' => 'Not Enabled',
+        'last_login' => 'Last Login',
+        'locale' => 'Interface Language',
+        'password_helper' => 'Minimum 10 characters. Mix uppercase, lowercase, numbers, and symbols.',
+    ],
+
     'enums' => [
         'branch_type' => [
             'PPN' => 'PPN (State Headquarters)',

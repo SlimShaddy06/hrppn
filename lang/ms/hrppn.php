@@ -43,6 +43,27 @@ return [
         'two_factor_required_banner' => 'Pengesahan Dua Faktor (2FA) diwajibkan untuk peranan pentadbir sebelum meneruskan.',
     ],
 
+    'account_profile' => [
+        'title' => 'Akaun & Keselamatan Saya',
+        'subheading' => 'Urus maklumat log masuk, bahasa sistem, kata laluan dan keselamatan 2FA anda.',
+        'summary_section' => 'Ringkasan Akaun',
+        'account_section' => 'Maklumat Akaun & Pilihan Bahasa',
+        'account_section_desc' => 'Nama paparan, alamat e-mel log masuk dan bahasa antaramuka pilihan.',
+        'password_section' => 'Tukar Kata Laluan',
+        'password_section_desc' => 'Kosongkan bahagian ini jika anda tidak mahu menukar kata laluan semasa.',
+        'role' => 'Peranan',
+        'branches' => 'Cawangan',
+        'status' => 'Status Akaun',
+        'active' => 'Aktif',
+        'inactive' => 'Tidak Aktif',
+        'two_factor' => 'Status 2FA',
+        'two_factor_on' => 'Diaktifkan',
+        'two_factor_off' => 'Belum Aktif',
+        'last_login' => 'Log Masuk Terakhir',
+        'locale' => 'Bahasa Antaramuka',
+        'password_helper' => 'Minimum 10 aksara. Disyorkan gabungan huruf besar, huruf kecil, nombor dan simbol.',
+    ],
+
     'enums' => [
         'branch_type' => [
             'PPN' => 'PPN (Ibu Pejabat Negeri)',

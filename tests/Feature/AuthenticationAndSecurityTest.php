@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Models\Activity;
 use App\Models\Branch;
@@ -12,6 +13,7 @@ use Database\Seeders\SettingSeeder;
 use Database\Seeders\UserSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -155,4 +157,36 @@ it('uses one shared login page and redirects each user to their own branch even 
         ->assertRedirect("/admin/{$besut->code}");
 
     expect(session()->has('url.intended'))->toBeFalse();
+});
+
+it('renders modern account profile page and allows updating profile, locale, and password', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
+
+    $this->actingAs($staffUser);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+
+    $this->get(route('filament.admin.auth.profile'))
+        ->assertOk()
+        ->assertSee(__('hrppn.account_profile.summary_section'))
+        ->assertSee(__('hrppn.account_profile.password_section'));
+
+    Livewire::test(EditProfile::class)
+        ->fillForm([
+            'name' => 'Ahmad Firdaus Updated',
+            'locale' => 'en',
+            'password' => 'NewSecret@2026!',
+            'passwordConfirmation' => 'NewSecret@2026!',
+            'currentPassword' => 'Hrppn@2026!',
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $staffUser->refresh();
+    expect($staffUser->name)->toBe('Ahmad Firdaus Updated');
+    expect($staffUser->locale)->toBe('en');
+    expect(Hash::check('NewSecret@2026!', $staffUser->password))->toBeTrue();
 });

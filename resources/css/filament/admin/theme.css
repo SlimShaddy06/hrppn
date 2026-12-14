@@ -533,16 +533,25 @@
 .fi-simple-main {
     position: relative;
     overflow: hidden;
-    max-width: 27.5rem;
     padding: 1.75rem 2.15rem 1.65rem;
-    background-color: rgba(255, 255, 255, 0.92);
+    background-color: rgba(255, 255, 255, 0.94);
     backdrop-filter: blur(16px) saturate(140%);
     -webkit-backdrop-filter: blur(16px) saturate(140%);
     border: 1px solid rgba(255, 255, 255, 0.58);
     border-radius: 1rem;
     box-shadow:
-        0 28px 65px -14px rgba(8, 22, 16, 0.52),
+        0 28px 65px -14px rgba(8, 22, 16, 0.42),
         0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+
+.fi-simple-main:not(.fi-width-5xl) {
+    max-width: 27.5rem;
+}
+
+.fi-simple-main.fi-width-5xl {
+    max-width: 68rem;
+    width: 100%;
+    padding: 2rem 2.25rem;
 }
 
 .fi-simple-main::before {
@@ -566,8 +575,14 @@
     margin-bottom: 1.5rem;
 }
 
-.fi-simple-main .fi-simple-header .fi-logo {
+.fi-simple-main:not(.fi-width-5xl) .fi-simple-header .fi-logo {
     display: none;
+}
+
+.fi-simple-main.fi-width-5xl .fi-simple-header {
+    text-align: left;
+    align-items: flex-start;
+    margin-bottom: 1.25rem;
 }
 
 .fi-simple-main .fi-simple-header-heading {
@@ -601,7 +616,7 @@
     box-shadow: 0 0 0 3px rgba(6, 101, 208, 0.16);
 }
 
-.fi-simple-main .fi-form-actions .fi-btn {
+.fi-simple-main:not(.fi-width-5xl) .fi-form-actions .fi-btn {
     width: 100%;
     padding-block: 0.68rem;
     border-radius: 0.55rem;
@@ -612,7 +627,7 @@
     transition: transform 150ms ease, box-shadow 150ms ease, filter 150ms ease;
 }
 
-.fi-simple-main .fi-form-actions .fi-btn:hover {
+.fi-simple-main:not(.fi-width-5xl) .fi-form-actions .fi-btn:hover {
     transform: translateY(-1px);
     box-shadow: 0 12px 24px -6px rgba(6, 101, 208, 0.62);
     filter: brightness(1.04);
