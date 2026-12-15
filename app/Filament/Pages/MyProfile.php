@@ -102,9 +102,14 @@ class MyProfile extends Page
     public function form(Schema $schema): Schema
     {
         return $schema
+            ->columns(1)
             ->components([
                 Section::make(__('hrppn.my_profile.section_contact'))
-                    ->columns(2)
+                    ->description(__('hrppn.my_profile.section_contact_desc'))
+                    ->icon('heroicon-o-phone')
+                    ->iconColor('primary')
+                    ->compact()
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         TextInput::make('phone')
                             ->label(__('hrppn.resources.profile_update_request.fields.phone'))
@@ -126,7 +131,11 @@ class MyProfile extends Page
                     ]),
 
                 Section::make(__('hrppn.my_profile.section_bank'))
-                    ->columns(2)
+                    ->description(__('hrppn.my_profile.section_bank_desc'))
+                    ->icon('heroicon-o-building-library')
+                    ->iconColor('success')
+                    ->compact()
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         TextInput::make('bank_name')
                             ->label(__('hrppn.resources.profile_update_request.fields.bank_name'))
@@ -139,7 +148,10 @@ class MyProfile extends Page
 
                 Section::make(__('hrppn.my_profile.section_family'))
                     ->description(__('hrppn.my_profile.section_family_helper'))
-                    ->columns(2)
+                    ->icon('heroicon-o-users')
+                    ->iconColor('info')
+                    ->compact()
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->collapsible()
                     ->collapsed()
                     ->schema([
@@ -166,7 +178,8 @@ class MyProfile extends Page
                             ->label(__('hrppn.relations.children.ic_or_birth_cert_no'))
                             ->maxLength(50),
                         DatePicker::make('child_dob')
-                            ->label(__('hrppn.relations.children.date_of_birth')),
+                            ->label(__('hrppn.relations.children.date_of_birth'))
+                            ->columnSpanFull(),
                         Checkbox::make('child_tertiary')
                             ->label(__('hrppn.relations.children.is_studying_tertiary')),
                         Checkbox::make('child_disabled')
@@ -174,6 +187,10 @@ class MyProfile extends Page
                     ]),
 
                 Section::make(__('hrppn.resources.profile_update_request.fields.reason'))
+                    ->description(__('hrppn.my_profile.section_reason_desc'))
+                    ->icon('heroicon-o-chat-bubble-bottom-center-text')
+                    ->iconColor('gray')
+                    ->compact()
                     ->schema([
                         Textarea::make('reason')
                             ->label(__('hrppn.resources.profile_update_request.fields.reason'))
@@ -319,7 +336,7 @@ class MyProfile extends Page
 
         return Employment::query()
             ->withoutGlobalScope('branch')
-            ->with(['branch', 'department', 'position', 'employee.emergencyContacts', 'employee.children'])
+            ->with(['branch', 'department', 'position', 'grade', 'employmentType', 'employee.emergencyContacts', 'employee.children'])
             ->where('is_archived', false)
             ->whereHas('employee', fn (Builder $query): Builder => $query->where('user_id', $user->getKey()))
             ->first();

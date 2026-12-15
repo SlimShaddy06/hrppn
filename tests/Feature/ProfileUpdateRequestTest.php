@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Enums\EmploymentStatus;
 use App\Enums\ProfileUpdateStatus;
 use App\Filament\Pages\MyProfile;
 use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\Employee;
 use App\Models\Employment;
+use App\Models\EmploymentType;
 use App\Models\ProfileUpdateRequest;
 use App\Models\User;
 use App\Services\Employee\ProfileUpdateRequestService;
@@ -128,4 +130,51 @@ it('handles rejection, staff cancellation, and branch isolation for profile upda
     $second = $service->submit($employment, $staffUser, ['phone' => '012-33334444']);
     $cancelled = $service->cancel($second, $staffUser);
     expect($cancelled->status)->toBe(ProfileUpdateStatus::Cancelled);
+});
+
+it('renders modernized my-profile layout cleanly for PPK staff', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutStaff */
+    $besutStaff = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
+
+    $this->actingAs($besutStaff)
+        ->get("/admin/{$besut->code}/my-profile")
+        ->assertOk()
+        ->assertSee(__('hrppn.my_profile.service_card_title'))
+        ->assertSee(__('hrppn.my_profile.contact_card_title'))
+        ->assertSee(__('hrppn.my_profile.account_security_btn'))
+        ->assertSee('--cols-default: repeat(1, minmax(0, 1fr))');
+});
+
+it('renders modernized my-profile layout cleanly for PPN staff', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($ppn);
+    $ppnEmp = Employment::query()->withoutGlobalScope('branch')->where('branch_id', $ppn->getKey())->first();
+    if ($ppnEmp === null) {
+        $empType = EmploymentType::query()->firstOrFail();
+        $ppnEmployee = Employee::query()->create(['user_id' => $hrPpn->getKey(), 'full_name' => 'Staf PPN Demo', 'ic_no' => '900101-11-5009']);
+        $ppnEmp = Employment::query()->create([
+            'employee_id' => $ppnEmployee->getKey(),
+            'staff_no' => 'PPN-DEMO-01',
+            'employment_type_id' => $empType->getKey(),
+            'joined_at' => '2026-01-01',
+            'current_basic_salary_sen' => 350000,
+            'status' => EmploymentStatus::Active,
+            'is_archived' => false,
+        ]);
+    } else {
+        $ppnEmp->update(['is_archived' => false]);
+        $ppnEmp->employee->update(['user_id' => $hrPpn->getKey()]);
+    }
+
+    $this->actingAs($hrPpn)
+        ->get("/admin/{$ppn->code}/my-profile")
+        ->assertOk()
+        ->assertSee($ppnEmp->staff_no)
+        ->assertSee(__('hrppn.my_profile.service_card_title'));
 });

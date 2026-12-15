@@ -297,6 +297,32 @@ trait InteractsWithStaffProfile
         return Group::make([
             Grid::make(['default' => 1, 'sm' => 2])
                 ->schema([
+                    FileUpload::make('employee_data.photo_path')
+                        ->label(__('hrppn.resources.employment.fields.photo'))
+                        ->disk('public')
+                        ->directory('employee-photos')
+                        ->image()
+                        ->imageEditor()
+                        ->imageEditorAspectRatios(['1:1'])
+                        ->imagePreviewHeight('180')
+                        ->alignStart()
+                        ->maxSize(51200)
+                        ->columnSpanFull()
+                        ->extraAttributes(['class' => 'hrppn-square-photo-upload'])
+                        ->saveUploadedFileUsing(function (BaseFileUpload $component, TemporaryUploadedFile $file): ?string {
+                            $optimizedPath = EmployeePhotoOptimizer::storeOptimized(
+                                file: $file,
+                                disk: $component->getDiskName(),
+                                directory: (string) $component->getDirectory(),
+                            );
+
+                            if ($optimizedPath !== null) {
+                                return $optimizedPath;
+                            }
+
+                            return $component->saveUploadedFile($file);
+                        }),
+
                     TextInput::make('employee_data.first_name')
                         ->label(__('hrppn.resources.employment.fields.first_name'))
                         ->required()
@@ -407,32 +433,6 @@ trait InteractsWithStaffProfile
                     TextInput::make('employee_data.passport_no')
                         ->label(__('hrppn.resources.employment.fields.passport_no'))
                         ->maxLength(60),
-
-                    FileUpload::make('employee_data.photo_path')
-                        ->label(__('hrppn.resources.employment.fields.photo'))
-                        ->disk('public')
-                        ->directory('employee-photos')
-                        ->image()
-                        ->imageEditor()
-                        ->imageEditorAspectRatios(['1:1'])
-                        ->imagePreviewHeight('180')
-                        ->alignStart()
-                        ->maxSize(51200)
-                        ->columnSpanFull()
-                        ->extraAttributes(['class' => 'hrppn-square-photo-upload'])
-                        ->saveUploadedFileUsing(function (BaseFileUpload $component, TemporaryUploadedFile $file): ?string {
-                            $optimizedPath = EmployeePhotoOptimizer::storeOptimized(
-                                file: $file,
-                                disk: $component->getDiskName(),
-                                directory: (string) $component->getDirectory(),
-                            );
-
-                            if ($optimizedPath !== null) {
-                                return $optimizedPath;
-                            }
-
-                            return $component->saveUploadedFile($file);
-                        }),
                 ]),
         ])
             ->extraAttributes([

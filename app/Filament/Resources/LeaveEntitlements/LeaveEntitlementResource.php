@@ -5,18 +5,29 @@ declare(strict_types=1);
 namespace App\Filament\Resources\LeaveEntitlements;
 
 use App\Enums\EmploymentStatus;
+use App\Enums\HalfDayPeriod;
 use App\Enums\SystemRole;
 use App\Filament\Resources\LeaveEntitlements\Pages\ListLeaveEntitlements;
 use App\Models\Employment;
 use App\Models\LeaveEntitlement;
 use App\Models\LeaveType;
 use App\Models\User;
+use App\Services\Leave\LeaveApplicationService;
+use App\Services\Leave\LeaveDayCalculator;
 use App\Services\Leave\LeaveEntitlementService;
 use BackedEnum;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
-use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
@@ -25,6 +36,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use LogicException;
 
 class LeaveEntitlementResource extends Resource
 {
@@ -80,7 +92,7 @@ class LeaveEntitlementResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with(['employment.employee', 'leaveType'])
+            ->with(['employment.employee', 'employment.branch', 'leaveType'])
             ->orderBy(
                 Employment::query()
                     ->withoutGlobalScope('branch')
@@ -184,35 +196,212 @@ class LeaveEntitlementResource extends Resource
             ->recordActions([
                 Action::make('adjust')
                     ->label(__('hrppn.resources.leave_entitlement.actions.adjust'))
-                    ->icon('heroicon-o-adjustments-horizontal')
+                    ->icon('heroicon-o-calendar-days')
+                    ->modalHeading(fn (LeaveEntitlement $record): string => "{$record->employment->employee->full_name} — {$record->leaveType->localized_name}")
+                    ->modalDescription(fn (LeaveEntitlement $record): string => __('hrppn.resources.leave_entitlement.fields.current_balance_summary', [
+                        'days' => number_format($record->available_days, 1),
+                        'year' => $record->year,
+                    ]))
                     ->visible(fn (LeaveEntitlement $record): bool => Gate::allows('adjust', $record))
                     ->schema([
-                        TextInput::make('delta_days')
-                            ->label(__('hrppn.resources.leave_entitlement.fields.delta_days'))
-                            ->numeric()
-                            ->step(0.5)
-                            ->required(),
-                        TextInput::make('reason')
+                        Radio::make('mode')
+                            ->label(__('hrppn.resources.leave_entitlement.fields.adjust_mode'))
+                            ->options([
+                                'deduct' => __('hrppn.resources.leave_entitlement.fields.mode_deduct'),
+                                'add' => __('hrppn.resources.leave_entitlement.fields.mode_add'),
+                            ])
+                            ->default('deduct')
+                            ->inline()
+                            ->required()
+                            ->live(),
+
+                        DatePicker::make('start_date')
+                            ->label(__('hrppn.resources.leave_application.fields.start_date'))
+                            ->default(fn (LeaveEntitlement $record): string => $record->year === (int) now()->year
+                                ? now()->toDateString()
+                                : "{$record->year}-01-01")
+                            ->minDate(fn (LeaveEntitlement $record): string => "{$record->year}-01-01")
+                            ->maxDate(fn (LeaveEntitlement $record): string => "{$record->year}-12-31")
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function (?string $state, Get $get, Set $set): void {
+                                if ($state === null || $state === '') {
+                                    return;
+                                }
+
+                                $end = $get('end_date');
+                                if (! is_string($end) || $end === '' || $end < $state) {
+                                    $set('end_date', $state);
+                                }
+                            }),
+
+                        DatePicker::make('end_date')
+                            ->label(__('hrppn.resources.leave_application.fields.end_date'))
+                            ->default(fn (LeaveEntitlement $record): string => $record->year === (int) now()->year
+                                ? now()->toDateString()
+                                : "{$record->year}-01-01")
+                            ->minDate(fn (LeaveEntitlement $record, Get $get): string => is_string($get('start_date')) && $get('start_date') !== ''
+                                ? $get('start_date')
+                                : "{$record->year}-01-01")
+                            ->maxDate(fn (LeaveEntitlement $record): string => "{$record->year}-12-31")
+                            ->required()
+                            ->live(),
+
+                        Toggle::make('is_half_day')
+                            ->label(__('hrppn.resources.leave_application.fields.is_half_day'))
+                            ->default(false)
+                            ->live()
+                            ->visible(function (LeaveEntitlement $record, Get $get): bool {
+                                $start = $get('start_date');
+                                $end = $get('end_date');
+
+                                return $record->leaveType->allow_half_day
+                                    && is_string($start)
+                                    && is_string($end)
+                                    && $start !== ''
+                                    && $start === $end;
+                            }),
+
+                        Select::make('half_day_period')
+                            ->label(__('hrppn.resources.leave_application.fields.half_day_period'))
+                            ->options(HalfDayPeriod::options())
+                            ->default(HalfDayPeriod::Morning->value)
+                            ->visible(fn (Get $get): bool => (bool) ($get('is_half_day') ?? false)),
+
+                        TextEntry::make('days_preview')
+                            ->label(__('hrppn.resources.leave_entitlement.fields.calculated_days'))
+                            ->badge()
+                            ->color(fn (Get $get): string => ($get('mode') ?? 'deduct') === 'add' ? 'success' : 'primary')
+                            ->state(function (LeaveEntitlement $record, Get $get): string {
+                                $startRaw = $get('start_date');
+                                $endRaw = $get('end_date');
+                                if (! is_string($startRaw) || ! is_string($endRaw) || $startRaw === '' || $endRaw === '') {
+                                    return '-';
+                                }
+
+                                $start = CarbonImmutable::parse($startRaw);
+                                $end = CarbonImmutable::parse($endRaw);
+                                $mode = (string) ($get('mode') ?? 'deduct');
+                                $isHalfDay = (bool) ($get('is_half_day') ?? false)
+                                    && $record->leaveType->allow_half_day
+                                    && $start->isSameDay($end);
+
+                                $days = static::calculateSelectedDays($record, $mode, $start, $end, $isHalfDay);
+
+                                if ($days <= 0) {
+                                    return __('hrppn.resources.leave_entitlement.fields.zero_working_days');
+                                }
+
+                                $after = $mode === 'add'
+                                    ? round($record->available_days + $days, 1)
+                                    : round($record->available_days - $days, 1);
+
+                                return __('hrppn.resources.leave_entitlement.fields.days_preview_summary', [
+                                    'days' => number_format($days, 1),
+                                    'before' => number_format($record->available_days, 1),
+                                    'after' => number_format($after, 1),
+                                ]);
+                            }),
+
+                        Textarea::make('reason')
                             ->label(__('hrppn.resources.leave_entitlement.fields.adjust_reason'))
+                            ->placeholder(__('hrppn.resources.leave_entitlement.fields.adjust_reason_placeholder'))
+                            ->rows(2)
                             ->required()
                             ->maxLength(255),
                     ])
                     ->action(function (LeaveEntitlement $record, array $data): void {
                         /** @var User $actor */
                         $actor = Auth::user();
-                        app(LeaveEntitlementService::class)->adjustBalance(
-                            entitlement: $record,
-                            delta: (float) $data['delta_days'],
-                            reason: (string) $data['reason'],
-                            actor: $actor,
-                        );
+                        $mode = (string) ($data['mode'] ?? 'deduct');
+                        $start = CarbonImmutable::parse((string) $data['start_date']);
+                        $end = CarbonImmutable::parse((string) $data['end_date']);
+                        $reason = trim((string) $data['reason']);
+                        $isHalfDay = (bool) ($data['is_half_day'] ?? false)
+                            && $record->leaveType->allow_half_day
+                            && $start->isSameDay($end);
 
-                        Notification::make()
-                            ->title(__('hrppn.resources.leave_entitlement.actions.adjusted_notice'))
-                            ->success()
-                            ->send();
+                        try {
+                            if ($mode === 'add') {
+                                $days = static::calculateSelectedDays($record, 'add', $start, $end, $isHalfDay);
+                                if ($days <= 0) {
+                                    throw new LogicException(__('hrppn.errors.leave_invalid_dates'));
+                                }
+
+                                $dateLabel = $start->isSameDay($end)
+                                    ? $start->format('d/m/Y')
+                                    : "{$start->format('d/m/Y')} - {$end->format('d/m/Y')}";
+
+                                app(LeaveEntitlementService::class)->adjustBalance(
+                                    entitlement: $record,
+                                    delta: $days,
+                                    reason: "[{$dateLabel}] {$reason}",
+                                    actor: $actor,
+                                );
+
+                                Notification::make()
+                                    ->title(__('hrppn.resources.leave_entitlement.actions.adjusted_notice'))
+                                    ->success()
+                                    ->send();
+
+                                return;
+                            }
+
+                            $halfDayPeriod = $isHalfDay && isset($data['half_day_period'])
+                                ? HalfDayPeriod::tryFrom((string) $data['half_day_period'])
+                                : null;
+
+                            app(LeaveApplicationService::class)->recordApprovedLeave(
+                                employment: $record->employment,
+                                leaveTypeId: $record->leave_type_id,
+                                startDate: $start,
+                                endDate: $end,
+                                reason: $reason,
+                                reviewer: $actor,
+                                isHalfDay: $isHalfDay,
+                                halfDayPeriod: $halfDayPeriod,
+                            );
+
+                            Notification::make()
+                                ->title(__('hrppn.resources.leave_entitlement.actions.leave_recorded_notice'))
+                                ->success()
+                                ->send();
+                        } catch (LogicException $e) {
+                            Notification::make()
+                                ->title($e->getMessage())
+                                ->danger()
+                                ->send();
+                        }
                     }),
             ]);
+    }
+
+    protected static function calculateSelectedDays(
+        LeaveEntitlement $record,
+        string $mode,
+        CarbonImmutable $start,
+        CarbonImmutable $end,
+        bool $isHalfDay,
+    ): float {
+        if ($end->lt($start)) {
+            return 0.0;
+        }
+
+        if ($mode === 'add') {
+            if ($isHalfDay) {
+                return 0.5;
+            }
+
+            return (float) ($start->diffInDays($end) + 1);
+        }
+
+        return app(LeaveDayCalculator::class)->calculateDays(
+            $record->employment->branch,
+            $record->leaveType,
+            $start,
+            $end,
+            $isHalfDay,
+        );
     }
 
     public static function getPages(): array

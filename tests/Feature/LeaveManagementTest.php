@@ -372,3 +372,98 @@ it('isolates PPN, PPK, and Staff access across leave management resources', func
         ->set('activeTab', 'all')
         ->assertCanSeeTableRecords([$alRecord, $mcRecord]);
 });
+
+it('lets HR admin record staff leave or replacement days using date pickers and notes instead of +/- numbers', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+
+    /** @var LeaveType $annual */
+    $annual = LeaveType::query()->where('code', 'AL')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    $employee = Employee::query()->create(['full_name' => 'Farid Mudah Cuti', 'ic_no' => '940101-11-5001']);
+    $employment = Employment::query()->create([
+        'employee_id' => $employee->getKey(),
+        'staff_no' => 'PPKBESUT-ENT-01',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2020-01-01',
+        'current_basic_salary_sen' => 300000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $year = (int) now()->year;
+    app(LeaveEntitlementService::class)->ensureYearEntitlements($employment, $year);
+
+    /** @var LeaveEntitlement $entitlement */
+    $entitlement = LeaveEntitlement::query()
+        ->where('employment_id', $employment->getKey())
+        ->where('leave_type_id', $annual->getKey())
+        ->where('year', $year)
+        ->firstOrFail();
+
+    $initialAvailable = $entitlement->available_days;
+
+    // Pick a guaranteed Sun-Mon pair (working days in Terengganu)
+    $sunday = CarbonImmutable::createFromDate($year, 3, 1)->next(CarbonImmutable::SUNDAY);
+    $monday = $sunday->addDay();
+
+    $this->actingAs($besutAdmin);
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    // 1. Deduct leave by setting start_date & end_date + notes
+    Livewire::test(ListLeaveEntitlements::class)
+        ->callTableAction('adjust', $entitlement, data: [
+            'mode' => 'deduct',
+            'start_date' => $sunday->toDateString(),
+            'end_date' => $monday->toDateString(),
+            'is_half_day' => false,
+            'reason' => 'Cuti balik kampung bersama keluarga',
+        ])
+        ->assertHasNoTableActionErrors();
+
+    $entitlement->refresh();
+    expect($entitlement->used_days)->toBe(2.0);
+    expect($entitlement->available_days)->toBe(round($initialAvailable - 2.0, 1));
+
+    $recordedApp = LeaveApplication::query()
+        ->where('employment_id', $employment->getKey())
+        ->where('leave_type_id', $annual->getKey())
+        ->where('reason', 'Cuti balik kampung bersama keluarga')
+        ->first();
+
+    expect($recordedApp)->not->toBeNull();
+    expect($recordedApp?->status)->toBe(LeaveStatus::Approved);
+    expect($recordedApp?->days_count)->toBe(2.0);
+
+    // 2. Add replacement leave by picking date + notes (no +/- needed)
+    $friday = $sunday->subDays(2);
+    Livewire::test(ListLeaveEntitlements::class)
+        ->callTableAction('adjust', $entitlement, data: [
+            'mode' => 'add',
+            'start_date' => $friday->toDateString(),
+            'end_date' => $friday->toDateString(),
+            'is_half_day' => false,
+            'reason' => 'Kerja lebih masa program PPK',
+        ])
+        ->assertHasNoTableActionErrors();
+
+    $entitlement->refresh();
+    expect($entitlement->adjusted_days)->toBe(1.0);
+    expect($entitlement->available_days)->toBe(round($initialAvailable - 1.0, 1));
+
+    $audit = LeaveBalanceAdjustment::query()
+        ->where('leave_entitlement_id', $entitlement->getKey())
+        ->latest('id')
+        ->first();
+
+    expect($audit)->not->toBeNull();
+    expect($audit?->adjusted_days)->toBe(1.0);
+    expect($audit?->reason)->toContain('Kerja lebih masa program PPK');
+});

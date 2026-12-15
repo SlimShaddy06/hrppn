@@ -32,6 +32,7 @@ class LeaveApplicationService
         ?HalfDayPeriod $halfDayPeriod = null,
         ?string $supportingDocumentPath = null,
         string $supportingDocumentDisk = 'private',
+        bool $skipDocumentRequirement = false,
     ): LeaveApplication {
         if ($employment->is_archived) {
             throw new LogicException(__('hrppn.errors.archived_employment_readonly'));
@@ -53,7 +54,7 @@ class LeaveApplicationService
             throw new LogicException(__('hrppn.errors.leave_gender_not_eligible'));
         }
 
-        if ($leaveType->requires_document && ($supportingDocumentPath === null || $supportingDocumentPath === '')) {
+        if (! $skipDocumentRequirement && $leaveType->requires_document && ($supportingDocumentPath === null || $supportingDocumentPath === '')) {
             throw new LogicException(__('hrppn.errors.leave_document_required'));
         }
 
@@ -176,6 +177,41 @@ class LeaveApplicationService
             ]);
 
             return $locked->refresh();
+        });
+    }
+
+    public function recordApprovedLeave(
+        Employment $employment,
+        int $leaveTypeId,
+        CarbonInterface $startDate,
+        CarbonInterface $endDate,
+        string $reason,
+        User $reviewer,
+        bool $isHalfDay = false,
+        ?HalfDayPeriod $halfDayPeriod = null,
+    ): LeaveApplication {
+        return DB::transaction(function () use (
+            $employment,
+            $leaveTypeId,
+            $startDate,
+            $endDate,
+            $reason,
+            $reviewer,
+            $isHalfDay,
+            $halfDayPeriod,
+        ): LeaveApplication {
+            $application = $this->submit(
+                employment: $employment,
+                leaveTypeId: $leaveTypeId,
+                startDate: $startDate,
+                endDate: $endDate,
+                reason: $reason,
+                isHalfDay: $isHalfDay,
+                halfDayPeriod: $halfDayPeriod,
+                skipDocumentRequirement: true,
+            );
+
+            return $this->approve($application, $reviewer, $reason);
         });
     }
 
