@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\PublicHolidays;
 
+use App\Enums\SystemRole;
 use App\Filament\Resources\PublicHolidays\Pages\CreatePublicHoliday;
 use App\Filament\Resources\PublicHolidays\Pages\EditPublicHoliday;
 use App\Filament\Resources\PublicHolidays\Pages\ListPublicHolidays;
 use App\Models\PublicHoliday;
+use App\Models\User;
 use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
@@ -22,6 +24,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class PublicHolidayResource extends Resource
 {
@@ -46,6 +49,16 @@ class PublicHolidayResource extends Resource
     public static function getNavigationGroup(): ?string
     {
         return __('hrppn.nav.groups.leave');
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user !== null
+            && static::canViewAny()
+            && ($user->isSuperAdmin() || $user->hasRole([SystemRole::HrPpn->value, SystemRole::BranchAdmin->value]));
     }
 
     /**

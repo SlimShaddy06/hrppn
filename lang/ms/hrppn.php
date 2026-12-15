@@ -10,12 +10,18 @@ return [
     'nav' => [
         'dashboard' => 'Papan Pemuka',
         'groups' => [
+            'apply' => 'Mohon',
             'organization' => 'Organisasi',
             'hr' => 'Sumber Manusia',
             'leave' => 'Pengurusan Cuti',
             'payroll' => 'Gaji & Berkanun',
             'security' => 'Keselamatan & Akses',
             'system' => 'Sistem & Audit',
+        ],
+        'apply' => [
+            'leave' => 'Cuti',
+            'claim' => 'Tuntutan',
+            'timeoff' => 'TimeOff',
         ],
     ],
 
@@ -36,6 +42,8 @@ return [
         'portal_badge' => 'Portal Rasmi Sumber Manusia & Gaji',
         'login_heading' => 'Log Masuk HRPPN',
         'login_subheading' => 'Pertubuhan Peladang Negeri Terengganu (PPN) & Cawangan PPK',
+        'login_identifier_label' => 'No. Kad Pengenalan atau E-mel',
+        'login_identifier_placeholder' => 'cth. 900512-11-5123 atau nama@ppn.gov.my',
         'security_footer' => 'Dilindungi sambungan HTTPS & Pengesahan 2FA',
         'session_expired_title' => 'Sesi Tamat Tempoh',
         'session_expired_body' => 'Anda telah dilog keluar secara automatik kerana tidak aktif.',
@@ -1703,6 +1711,18 @@ return [
             'print' => 'Cetak',
             'download_ea' => 'Muat Turun EA',
         ],
+    ],
+
+    'apply_time_off' => [
+        'title' => 'Mohon TimeOff (Separuh Hari)',
+        'form_heading' => 'Borang Permohonan TimeOff',
+        'form_desc' => 'Mohon pelepasan separuh hari (Sesi Pagi atau Petang). Rekod akan ditolak 0.5 hari daripada kelayakan cuti apabila diluluskan.',
+        'work_date' => 'Tarikh',
+        'submit_button' => 'Hantar Permohonan TimeOff',
+        'submitted_notice' => 'Permohonan TimeOff anda telah dihantar untuk kelulusan.',
+        'history_heading' => 'Permohonan TimeOff Terkini',
+        'no_history' => 'Tiada permohonan TimeOff direkodkan buat masa ini.',
+        'cancel_confirm' => 'Anda pasti mahu membatalkan permohonan TimeOff ini?',
     ],
 
     'leave_calendar' => [

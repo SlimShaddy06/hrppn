@@ -45,7 +45,12 @@ class MyClaimResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-receipt-refund';
 
-    protected static ?int $navigationSort = 30;
+    protected static ?int $navigationSort = 2;
+
+    public static function getNavigationLabel(): string
+    {
+        return __('hrppn.nav.apply.claim');
+    }
 
     public static function getModelLabel(): string
     {
@@ -59,7 +64,7 @@ class MyClaimResource extends Resource
 
     public static function getNavigationGroup(): ?string
     {
-        return __('hrppn.nav.groups.payroll');
+        return __('hrppn.nav.groups.apply');
     }
 
     public static function shouldRegisterNavigation(): bool

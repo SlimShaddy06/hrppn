@@ -47,7 +47,12 @@ class MyLeaveResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calendar';
 
-    protected static ?int $navigationSort = 13;
+    protected static ?int $navigationSort = 1;
+
+    public static function getNavigationLabel(): string
+    {
+        return __('hrppn.nav.apply.leave');
+    }
 
     public static function getModelLabel(): string
     {
@@ -61,7 +66,7 @@ class MyLeaveResource extends Resource
 
     public static function getNavigationGroup(): ?string
     {
-        return __('hrppn.nav.groups.leave');
+        return __('hrppn.nav.groups.apply');
     }
 
     public static function shouldRegisterNavigation(): bool

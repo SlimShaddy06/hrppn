@@ -71,6 +71,8 @@ class AdminPanelProvider extends PanelProvider
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->navigationGroups([
                 NavigationGroup::make()
+                    ->label(fn (): string => __('hrppn.nav.groups.apply')),
+                NavigationGroup::make()
                     ->label(fn (): string => __('hrppn.nav.groups.hr')),
                 NavigationGroup::make()
                     ->label(fn (): string => __('hrppn.nav.groups.leave')),

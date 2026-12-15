@@ -6,6 +6,7 @@ use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Models\Activity;
 use App\Models\Branch;
+use App\Models\Employee;
 use App\Models\User;
 use Database\Seeders\BranchSeeder;
 use Database\Seeders\RoleAndPermissionSeeder;
@@ -189,4 +190,79 @@ it('renders modern account profile page and allows updating profile, locale, and
     expect($staffUser->name)->toBe('Ahmad Firdaus Updated');
     expect($staffUser->locale)->toBe('en');
     expect(Hash::check('NewSecret@2026!', $staffUser->password))->toBeTrue();
+});
+
+it('allows staff to sign in using either NRIC number (with or without dashes) or email address', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
+
+    Employee::query()->create([
+        'branch_id' => $besut->getKey(),
+        'user_id' => $staffUser->getKey(),
+        'full_name' => 'Staf Login IC',
+        'ic_no' => '940512-11-5321',
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    // 1. Formatted IC number
+    Livewire::test(Login::class)
+        ->fillForm([
+            'email' => '940512-11-5321',
+            'password' => 'Hrppn@2026!',
+        ])
+        ->call('authenticate')
+        ->assertHasNoFormErrors()
+        ->assertRedirect("/admin/{$besut->code}");
+
+    expect(Auth::id())->toBe($staffUser->getKey());
+
+    Auth::logout();
+    session()->invalidate();
+    session()->regenerateToken();
+
+    // 2. Unformatted IC digits (no dashes)
+    Livewire::test(Login::class)
+        ->fillForm([
+            'email' => '940512115321',
+            'password' => 'Hrppn@2026!',
+        ])
+        ->call('authenticate')
+        ->assertHasNoFormErrors()
+        ->assertRedirect("/admin/{$besut->code}");
+
+    expect(Auth::id())->toBe($staffUser->getKey());
+
+    Auth::logout();
+    session()->invalidate();
+    session()->regenerateToken();
+
+    // 3. Standard email (case-insensitive)
+    Livewire::test(Login::class)
+        ->fillForm([
+            'email' => 'STAF.BST@PPN.TEST',
+            'password' => 'Hrppn@2026!',
+        ])
+        ->call('authenticate')
+        ->assertHasNoFormErrors()
+        ->assertRedirect("/admin/{$besut->code}");
+
+    expect(Auth::id())->toBe($staffUser->getKey());
+
+    Auth::logout();
+    session()->invalidate();
+    session()->regenerateToken();
+
+    // 4. Unknown IC rejected cleanly
+    Livewire::test(Login::class)
+        ->fillForm([
+            'email' => '000101-11-9999',
+            'password' => 'Hrppn@2026!',
+        ])
+        ->call('authenticate')
+        ->assertHasFormErrors(['email']);
+
+    expect(Auth::check())->toBeFalse();
 });

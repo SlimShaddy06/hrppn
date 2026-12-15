@@ -10,12 +10,18 @@ return [
     'nav' => [
         'dashboard' => 'Dashboard',
         'groups' => [
+            'apply' => 'Apply',
             'organization' => 'Organization',
             'hr' => 'Human Resources',
             'leave' => 'Leave Management',
             'payroll' => 'Payroll & Statutory',
             'security' => 'Security & Access',
             'system' => 'System & Audit',
+        ],
+        'apply' => [
+            'leave' => 'Leave',
+            'claim' => 'Claim',
+            'timeoff' => 'TimeOff',
         ],
     ],
 
@@ -36,6 +42,8 @@ return [
         'portal_badge' => 'Official HR & Payroll Portal',
         'login_heading' => 'Sign in to HRPPN',
         'login_subheading' => 'Pertubuhan Peladang Negeri Terengganu (PPN) & PPK Branches',
+        'login_identifier_label' => 'NRIC No. or Email Address',
+        'login_identifier_placeholder' => 'e.g. 900512-11-5123 or name@ppn.gov.my',
         'security_footer' => 'Protected by HTTPS & Two-Factor Authentication',
         'session_expired_title' => 'Session Expired',
         'session_expired_body' => 'You have been automatically signed out due to inactivity.',
@@ -1703,6 +1711,18 @@ return [
             'print' => 'Print',
             'download_ea' => 'Download EA',
         ],
+    ],
+
+    'apply_time_off' => [
+        'title' => 'Apply TimeOff (Half Day)',
+        'form_heading' => 'TimeOff Application Form',
+        'form_desc' => 'Submit a half-day time-off request (Morning or Afternoon session). Approved requests deduct 0.5 day from the selected leave type.',
+        'work_date' => 'Date',
+        'submit_button' => 'Submit TimeOff Request',
+        'submitted_notice' => 'Your TimeOff request has been submitted for approval.',
+        'history_heading' => 'Recent TimeOff Applications',
+        'no_history' => 'No TimeOff applications recorded yet.',
+        'cancel_confirm' => 'Are you sure you want to cancel this TimeOff request?',
     ],
 
     'leave_calendar' => [
