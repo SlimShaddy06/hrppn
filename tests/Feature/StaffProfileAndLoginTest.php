@@ -301,3 +301,28 @@ it('registers staff without login and validates duplicate IC inside the add staf
         ])
         ->assertHasActionErrors(['ic_no']);
 });
+
+it('renders staff profile sections full width inside the right card without half-width gaps', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+    /** @var Employment $employment */
+    $employment = Employment::query()->where('branch_id', $besut->getKey())->firstOrFail();
+
+    $viewResponse = $this->actingAs($besutAdmin)
+        ->get("/admin/{$besut->code}/employments/{$employment->getKey()}")
+        ->assertOk();
+
+    $editResponse = $this->actingAs($besutAdmin)
+        ->get("/admin/{$besut->code}/employments/{$employment->getKey()}/edit")
+        ->assertOk();
+
+    foreach ([$viewResponse, $editResponse] as $response) {
+        $html = $response->getContent();
+        expect($html)->toContain('--cols-default: repeat(1, minmax(0, 1fr))');
+        expect($html)->not->toContain('--cols-lg: repeat(2, minmax(0, 1fr))');
+    }
+});

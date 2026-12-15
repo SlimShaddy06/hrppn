@@ -737,6 +737,10 @@
     color: #2dd4bf;
 }
 
+.hrppn-staff-form .fi-grid-col:has(> [x-show][style*="display: none"]) {
+    display: none;
+}
+
 .hrppn-staff-form .fi-input-wrp {
     background-color: #f1f5f9;
     border-color: transparent;

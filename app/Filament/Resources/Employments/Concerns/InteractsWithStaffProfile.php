@@ -278,15 +278,16 @@ trait InteractsWithStaffProfile
     public function form(Schema $schema): Schema
     {
         return $schema
+            ->columns(1)
             ->components([
-                $this->buildPersonalSection(),
-                $this->buildEmploymentSection(),
-                $this->buildContactSection(),
-                $this->buildCompensationSection(),
-                $this->buildLeavePolicySection(),
-                $this->buildClaimPolicySection(),
-                $this->buildTimeoffPolicySection(),
-                $this->buildAppSettingSection(),
+                $this->buildPersonalSection()->columnSpanFull(),
+                $this->buildEmploymentSection()->columnSpanFull(),
+                $this->buildContactSection()->columnSpanFull(),
+                $this->buildCompensationSection()->columnSpanFull(),
+                $this->buildLeavePolicySection()->columnSpanFull(),
+                $this->buildClaimPolicySection()->columnSpanFull(),
+                $this->buildTimeoffPolicySection()->columnSpanFull(),
+                $this->buildAppSettingSection()->columnSpanFull(),
             ]);
     }
 
