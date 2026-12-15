@@ -5,12 +5,14 @@ declare(strict_types=1);
 use App\Enums\SystemRole;
 use App\Filament\Resources\Settings\Pages\ListSettings;
 use App\Filament\Resources\Users\Pages\ListUsers;
+use App\Filament\Resources\Users\UserResource;
 use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\Role;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\BranchContext;
+use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use Database\Seeders\BranchSeeder;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Database\Seeders\SettingSeeder;
@@ -243,4 +245,47 @@ it('supports branch-scoped roles via spatie teams', function (): void {
 
     expect(Role::query()->where('branch_id', $besut->getKey())->count())->toBe(4);
     expect(Activity::query()->withoutGlobalScope('branch')->count())->toBeGreaterThanOrEqual(0);
+});
+
+it('hides Security & Access sidebar group for PPK and PPN admins', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+
+    $this->actingAs($hrPpn)
+        ->get("/admin/{$ppn->code}")
+        ->assertOk()
+        ->assertDontSee(__('hrppn.nav.groups.security'))
+        ->assertDontSee(UserResource::getUrl('index', ['tenant' => $ppn]), false)
+        ->assertDontSee(RoleResource::getUrl('index', ['tenant' => $ppn]), false);
+
+    session()->flush();
+    $this->app->forgetInstance(Filament\Navigation\NavigationManager::class);
+
+    $this->actingAs($besutAdmin)
+        ->get("/admin/{$besut->code}")
+        ->assertOk()
+        ->assertDontSee(__('hrppn.nav.groups.security'))
+        ->assertDontSee(UserResource::getUrl('index', ['tenant' => $besut]), false)
+        ->assertDontSee(RoleResource::getUrl('index', ['tenant' => $besut]), false);
+});
+
+it('keeps Security & Access sidebar group visible for Super Admin', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
+
+    $this->actingAs($superAdmin)
+        ->get("/admin/{$ppn->code}")
+        ->assertOk()
+        ->assertSee(__('hrppn.nav.groups.security'))
+        ->assertSee(UserResource::getUrl('index', ['tenant' => $ppn]), false)
+        ->assertSee(RoleResource::getUrl('index', ['tenant' => $ppn]), false);
 });

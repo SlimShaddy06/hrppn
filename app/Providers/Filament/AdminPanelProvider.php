@@ -12,6 +12,7 @@ use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\SetBranchContext;
 use App\Http\Middleware\SetUserLocale;
 use App\Models\Branch;
+use App\Models\User;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
@@ -31,6 +32,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -91,7 +93,13 @@ class AdminPanelProvider extends PanelProvider
             ->plugins([
                 FilamentShieldPlugin::make()
                     ->scopeToTenant(false)
-                    ->navigationGroup(fn (): string => __('hrppn.nav.groups.security')),
+                    ->navigationGroup(fn (): string => __('hrppn.nav.groups.security'))
+                    ->registerNavigation(function (): bool {
+                        /** @var User|null $user */
+                        $user = Auth::user();
+
+                        return $user !== null && $user->isSuperAdmin();
+                    }),
             ])
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,

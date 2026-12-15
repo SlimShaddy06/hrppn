@@ -59,6 +59,16 @@ class UserResource extends Resource
         return __('hrppn.nav.groups.security');
     }
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return parent::shouldRegisterNavigation()
+            && $user !== null
+            && $user->isSuperAdmin();
+    }
+
     /**
      * @return Builder<Model>
      */
