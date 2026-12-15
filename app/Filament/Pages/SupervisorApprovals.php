@@ -30,7 +30,7 @@ class SupervisorApprovals extends Page
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-inbox-arrow-down';
 
-    protected static ?int $navigationSort = 12;
+    protected static ?int $navigationSort = 5;
 
     public static function getNavigationLabel(): string
     {

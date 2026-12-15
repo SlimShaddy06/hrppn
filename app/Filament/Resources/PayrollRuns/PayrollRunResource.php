@@ -36,7 +36,7 @@ class PayrollRunResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-banknotes';
 
-    protected static ?int $navigationSort = 20;
+    protected static ?int $navigationSort = 23;
 
     public static function getModelLabel(): string
     {

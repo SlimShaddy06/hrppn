@@ -29,7 +29,7 @@ class DeductionTypeResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-minus-circle';
 
-    protected static ?int $navigationSort = 22;
+    protected static ?int $navigationSort = 27;
 
     protected static ?string $recordTitleAttribute = 'name_ms';
 

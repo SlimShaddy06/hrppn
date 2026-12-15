@@ -82,10 +82,10 @@ class AdminPanelProvider extends PanelProvider
                     ->label(fn (): string => __('hrppn.nav.groups.apply'))
                     ->collapsible(),
                 NavigationGroup::make()
-                    ->label(fn (): string => __('hrppn.nav.groups.leave'))
+                    ->label(fn (): string => __('hrppn.nav.groups.payroll'))
                     ->collapsible(),
                 NavigationGroup::make()
-                    ->label(fn (): string => __('hrppn.nav.groups.payroll'))
+                    ->label(fn (): string => __('hrppn.nav.groups.leave'))
                     ->collapsible(),
                 NavigationGroup::make()
                     ->label(fn (): string => __('hrppn.nav.groups.organization'))

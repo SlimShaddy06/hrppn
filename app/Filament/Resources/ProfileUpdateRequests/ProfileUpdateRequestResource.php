@@ -29,7 +29,7 @@ class ProfileUpdateRequestResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-check';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 22;
 
     public static function getModelLabel(): string
     {

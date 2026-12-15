@@ -33,7 +33,7 @@ class MyProfile extends Page
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-identification';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 1;
 
     /**
      * @var array<string, mixed>|null

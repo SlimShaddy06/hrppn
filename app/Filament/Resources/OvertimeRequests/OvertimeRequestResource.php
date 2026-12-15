@@ -47,7 +47,7 @@ class OvertimeRequestResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clock';
 
-    protected static ?int $navigationSort = 18;
+    protected static ?int $navigationSort = 21;
 
     public static function getModelLabel(): string
     {

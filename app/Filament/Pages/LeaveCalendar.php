@@ -5,17 +5,14 @@ declare(strict_types=1);
 namespace App\Filament\Pages;
 
 use App\Enums\LeaveStatus;
-use App\Enums\SystemRole;
 use App\Models\Branch;
 use App\Models\LeaveApplication;
 use App\Models\PublicHoliday;
-use App\Models\User;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Facades\Auth;
 
 class LeaveCalendar extends Page
 {
@@ -23,7 +20,7 @@ class LeaveCalendar extends Page
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calendar-days';
 
-    protected static ?int $navigationSort = 15;
+    protected static ?int $navigationSort = 4;
 
     public int $monthOffset = 0;
 
@@ -39,26 +36,7 @@ class LeaveCalendar extends Page
 
     public static function getNavigationGroup(): ?string
     {
-        /** @var User|null $user */
-        $user = Auth::user();
-
-        if ($user !== null && ($user->isSuperAdmin() || $user->hasRole([SystemRole::HrPpn->value, SystemRole::BranchAdmin->value]))) {
-            return __('hrppn.nav.groups.leave');
-        }
-
         return __('hrppn.nav.groups.hr');
-    }
-
-    public static function getNavigationSort(): ?int
-    {
-        /** @var User|null $user */
-        $user = Auth::user();
-
-        if ($user !== null && ($user->isSuperAdmin() || $user->hasRole([SystemRole::HrPpn->value, SystemRole::BranchAdmin->value]))) {
-            return 15;
-        }
-
-        return 9;
     }
 
     public function previousMonth(): void

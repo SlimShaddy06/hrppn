@@ -24,7 +24,7 @@ class MyAttendance extends Page
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-map-pin';
 
-    protected static ?int $navigationSort = 8;
+    protected static ?int $navigationSort = 3;
 
     public ?float $latitude = null;
 

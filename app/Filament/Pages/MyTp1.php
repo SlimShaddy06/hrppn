@@ -31,7 +31,7 @@ class MyTp1 extends Page
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-text';
 
-    protected static ?int $navigationSort = 21;
+    protected static ?int $navigationSort = 3;
 
     /**
      * @var array<string, mixed>|null

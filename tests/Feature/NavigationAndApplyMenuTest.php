@@ -115,13 +115,15 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
 
     // Branch admin without linked Employee: admin resources visible, no ESS Apply clutter, no SuperAdmin Security/System
     $hasLinkedEmployee = Employee::query()->withoutGlobalScope('branch')->where('user_id', $branchAdmin->getKey())->exists();
+    $this->app->forgetScopedInstances();
     $this->actingAs($branchAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
     Filament::setTenant($besut);
     app(BranchContext::class)->setBranch($besut);
     app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
 
     expect(LeaveApplicationResource::shouldRegisterNavigation())->toBeTrue();
-    expect(LeaveCalendar::getNavigationGroup())->toBe(__('hrppn.nav.groups.leave'));
+    expect(LeaveCalendar::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
     expect(PublicHolidayResource::shouldRegisterNavigation())->toBeTrue();
     expect(ClaimResource::canViewAny())->toBeTrue();
     expect(EmploymentResource::canViewAny())->toBeTrue();
@@ -131,11 +133,28 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(UserResource::shouldRegisterNavigation())->toBeFalse();
     expect(SettingResource::shouldRegisterNavigation())->toBeFalse();
 
-    // SuperAdmin sees Security & System menus
+    $adminGroupKeys = collect(Filament::getNavigation())
+        ->map(fn ($g): string => (string) $g->getLabel())
+        ->filter()
+        ->values()
+        ->all();
+
+    expect($adminGroupKeys)->toBe(array_values(array_filter([
+        __('hrppn.nav.groups.hr'),
+        $hasLinkedEmployee ? __('hrppn.nav.groups.apply') : null,
+        __('hrppn.nav.groups.payroll'),
+        __('hrppn.nav.groups.leave'),
+        __('hrppn.nav.groups.organization'),
+    ])));
+
+    // SuperAdmin sees aligned groups plus Security & System at the bottom
     $this->actingAs($superAdmin);
+    expect(LeaveCalendar::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
     expect(UserResource::shouldRegisterNavigation())->toBeTrue();
     expect(SettingResource::shouldRegisterNavigation())->toBeTrue();
     expect(ActivityResource::shouldRegisterNavigation())->toBeTrue();
+    expect(MyProfile::getNavigationSort())->toBeLessThan((int) EmploymentResource::getNavigationSort());
+    expect(MyOvertimeResource::getNavigationSort())->toBeLessThan((int) OvertimeRequestResource::getNavigationSort());
 });
 
 it('allows staff to submit and cancel a half-day TimeOff request under Apply -> TimeOff and view it in MyRecord', function (): void {
