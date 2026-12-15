@@ -324,5 +324,6 @@ it('renders staff profile sections full width inside the right card without half
         $html = $response->getContent();
         expect($html)->toContain('--cols-default: repeat(1, minmax(0, 1fr))');
         expect($html)->not->toContain('--cols-lg: repeat(2, minmax(0, 1fr))');
+        expect(preg_match('/<div[^>]*--cols-default:\s*repeat\(1,\s*minmax\(0,\s*1fr\)\)[^>]*fi-sc-has-gap/', $html))->toBe(0);
     }
 });

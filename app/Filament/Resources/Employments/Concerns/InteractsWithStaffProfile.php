@@ -279,6 +279,7 @@ trait InteractsWithStaffProfile
     {
         return $schema
             ->columns(1)
+            ->gap(false)
             ->components([
                 $this->buildPersonalSection()->columnSpanFull(),
                 $this->buildEmploymentSection()->columnSpanFull(),
