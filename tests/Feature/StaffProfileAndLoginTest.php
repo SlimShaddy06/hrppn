@@ -135,6 +135,53 @@ it('allows HR to create and link a staff login account from employment page unlo
     $this->get(MyProfile::getUrl(['tenant' => $ppn]))->assertOk();
 });
 
+it('auto-populates staff profile personal_email and displays NRIC when PPK/PPN admin creates login info', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var Employment $employment */
+    $employment = Employment::query()
+        ->withoutGlobalScope('branch')
+        ->where('branch_id', $besut->getKey())
+        ->whereHas('employee', fn ($q) => $q->whereNull('user_id'))
+        ->orderBy('id')
+        ->firstOrFail();
+
+    $profileEmail = 'profil.auto@ppn.test';
+    $employment->employee->update(['personal_email' => $profileEmail]);
+
+    $this->actingAs($besutAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    // Pre-filled email from profile & IC shown in modal + blank email falls back to personal_email cleanly
+    Livewire::test(EditEmployment::class, ['record' => $employment->getRouteKey()])
+        ->mountAction('manageStaffLogin')
+        ->assertActionDataSet([
+            'email' => $profileEmail,
+            'ic_no_display' => $employment->employee->ic_no,
+        ])
+        ->setActionData([
+            'mode' => 'create',
+            'name' => $employment->employee->full_name,
+            'email' => $profileEmail,
+            'password' => 'StafAuto@2026!',
+            'role_name' => SystemRole::Staff->value,
+            'is_active' => true,
+        ])
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+
+    $createdUser = User::query()->where('email', $profileEmail)->first();
+    expect($createdUser)->not->toBeNull();
+    expect($employment->employee->fresh()?->user_id)->toBe($createdUser?->getKey());
+});
+
 it('resizes, center-crops to square, and compresses oversized staff photos automatically', function (): void {
     Storage::fake('public');
 

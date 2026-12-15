@@ -26,6 +26,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\Width;
 use Illuminate\Support\Facades\Auth;
@@ -68,6 +69,10 @@ final class AddStaffModalAction
                                 ->placeholder('900512-11-5123')
                                 ->required()
                                 ->maxLength(20)
+                                ->live(onBlur: true)
+                                ->afterStateUpdated(function (?string $state, Set $set): void {
+                                    $set('login_ic_preview', filled($state) ? MalaysianIcParser::format($state) : null);
+                                })
                                 ->rule(static function () use ($tenant): Closure {
                                     return static function (string $attribute, mixed $value, Closure $fail) use ($tenant): void {
                                         if (! $tenant instanceof Branch || ! is_string($value) || trim($value) === '') {
@@ -91,6 +96,17 @@ final class AddStaffModalAction
                                 ->tel()
                                 ->required()
                                 ->maxLength(50),
+
+                            TextInput::make('personal_email')
+                                ->label(__('hrppn.resources.employment.fields.personal_email'))
+                                ->email()
+                                ->maxLength(255)
+                                ->live(onBlur: true)
+                                ->afterStateUpdated(function (?string $state, Get $get, Set $set): void {
+                                    if (filled($state) && blank($get('email'))) {
+                                        $set('email', mb_strtolower(trim($state)));
+                                    }
+                                }),
 
                             TextInput::make('staff_no')
                                 ->label(__('hrppn.resources.employment.fields.staff_no'))
@@ -163,8 +179,17 @@ final class AddStaffModalAction
                                 ->label(__('hrppn.resources.employment.login_account.account_email'))
                                 ->email()
                                 ->maxLength(255)
+                                ->helperText(__('hrppn.resources.employment.login_account.email_from_profile_helper'))
                                 ->unique(table: 'users', column: 'email', ignoreRecord: false)
-                                ->required(fn (Get $get): bool => (bool) $get('create_login_account'))
+                                ->required(fn (Get $get): bool => (bool) $get('create_login_account') && blank($get('personal_email')))
+                                ->visible(fn (Get $get): bool => (bool) $get('create_login_account')),
+
+                            TextInput::make('login_ic_preview')
+                                ->label(__('hrppn.resources.employment.login_account.login_ic_label'))
+                                ->disabled()
+                                ->dehydrated(false)
+                                ->placeholder('900512-11-5123')
+                                ->helperText(__('hrppn.resources.employment.login_account.login_ic_helper'))
                                 ->visible(fn (Get $get): bool => (bool) $get('create_login_account')),
 
                             Select::make('role_name')
@@ -204,11 +229,15 @@ final class AddStaffModalAction
                     return;
                 }
 
+                $resolvedLoginEmail = filled($data['email'] ?? null)
+                    ? (string) $data['email']
+                    : (filled($data['personal_email'] ?? null) ? (string) $data['personal_email'] : '');
+
                 $loginData = null;
-                if (! empty($data['create_login_account']) && filled($data['email'] ?? null)) {
+                if (! empty($data['create_login_account']) && $resolvedLoginEmail !== '') {
                     $loginData = [
                         'name' => (string) $data['full_name'],
-                        'email' => (string) $data['email'],
+                        'email' => $resolvedLoginEmail,
                         'password' => isset($data['password']) ? (string) $data['password'] : null,
                         'role_name' => isset($data['role_name']) ? (string) $data['role_name'] : SystemRole::Staff->value,
                         'is_active' => true,
@@ -221,6 +250,9 @@ final class AddStaffModalAction
                         'full_name' => (string) $data['full_name'],
                         'ic_no' => (string) $data['ic_no'],
                         'phone' => (string) $data['phone'],
+                        'personal_email' => filled($data['personal_email'] ?? null)
+                            ? mb_strtolower(trim((string) $data['personal_email']))
+                            : null,
                     ],
                     employmentData: [
                         'staff_no' => $data['staff_no'] ?? null,

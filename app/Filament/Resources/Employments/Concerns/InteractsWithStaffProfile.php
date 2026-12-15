@@ -830,9 +830,23 @@ trait InteractsWithStaffProfile
                         ->state(function (?Employment $record): string {
                             $user = $record?->employee->user;
 
-                            return $user instanceof User ? $user->email : '-';
+                            return $user instanceof User ? $user->email : ($record?->employee->personal_email ?: '-');
                         })
-                        ->copyable(fn (?Employment $record): bool => $record?->employee->user instanceof User),
+                        ->copyable(fn (?Employment $record): bool => $record?->employee->user instanceof User || filled($record?->employee->personal_email)),
+
+                    TextEntry::make('login_ic_display')
+                        ->label(__('hrppn.resources.employment.login_account.login_ic_label'))
+                        ->state(function (?Employment $record): string {
+                            if (! $record instanceof Employment) {
+                                return '-';
+                            }
+
+                            return EmploymentResource::canViewUnmaskedSensitiveData()
+                                ? ($record->employee->ic_no ?? '-')
+                                : $record->employee->masked_ic;
+                        })
+                        ->helperText(__('hrppn.resources.employment.login_account.login_ic_helper'))
+                        ->copyable(fn (?Employment $record): bool => filled($record?->employee->ic_no)),
 
                     TextEntry::make('login_2fa_display')
                         ->label(__('hrppn.resources.user.fields.two_factor_status'))

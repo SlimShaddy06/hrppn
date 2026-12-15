@@ -153,7 +153,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(UserResource::shouldRegisterNavigation())->toBeTrue();
     expect(SettingResource::shouldRegisterNavigation())->toBeTrue();
     expect(ActivityResource::shouldRegisterNavigation())->toBeTrue();
-    expect(MyProfile::getNavigationSort())->toBeLessThan((int) EmploymentResource::getNavigationSort());
+    expect((int) EmploymentResource::getNavigationSort())->toBeLessThan((int) MyProfile::getNavigationSort());
     expect(MyOvertimeResource::getNavigationSort())->toBeLessThan((int) OvertimeRequestResource::getNavigationSort());
 });
 

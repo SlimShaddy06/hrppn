@@ -79,6 +79,7 @@ final class ManageStaffLoginAction
                 return [
                     'mode' => 'create',
                     'existing_user_id' => $user?->getKey(),
+                    'ic_no_display' => filled($employee->ic_no) ? $employee->ic_no : '-',
                     'name' => ($user instanceof User ? $user->name : null) ?? $employee->full_name,
                     'email' => $suggestedEmail,
                     'password' => null,
@@ -121,6 +122,13 @@ final class ManageStaffLoginAction
                         ->required(fn (Get $get): bool => $linkedUser === null && $get('mode') === 'link')
                         ->visible(fn (Get $get): bool => $linkedUser === null && $get('mode') === 'link'),
 
+                    TextInput::make('ic_no_display')
+                        ->label(__('hrppn.resources.employment.login_account.login_ic_label'))
+                        ->disabled()
+                        ->dehydrated(false)
+                        ->helperText(__('hrppn.resources.employment.login_account.login_ic_helper'))
+                        ->visible(fn (Get $get): bool => $linkedUser !== null || $get('mode') !== 'link'),
+
                     TextInput::make('name')
                         ->label(__('hrppn.resources.employment.login_account.account_name'))
                         ->required(fn (Get $get): bool => $linkedUser !== null || $get('mode') !== 'link')
@@ -132,6 +140,9 @@ final class ManageStaffLoginAction
                         ->email()
                         ->required(fn (Get $get): bool => $linkedUser !== null || $get('mode') !== 'link')
                         ->maxLength(255)
+                        ->helperText(fn (): ?string => filled($employee->personal_email)
+                            ? __('hrppn.resources.employment.login_account.email_from_profile_helper')
+                            : null)
                         ->unique(
                             table: 'users',
                             column: 'email',

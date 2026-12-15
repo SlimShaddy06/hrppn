@@ -60,9 +60,14 @@ class SyncStaffUserAccountAction
                 $user->forceFill(['is_active' => $isActive])->save();
             } else {
                 $user = $employee->user;
+                $resolvedEmail = mb_strtolower(trim((string) ($data['email'] ?? '')));
+                if ($resolvedEmail === '' && filled($employee->personal_email)) {
+                    $resolvedEmail = mb_strtolower(trim((string) $employee->personal_email));
+                }
+
                 $payload = [
                     'name' => trim((string) ($data['name'] ?? $employee->full_name)),
-                    'email' => mb_strtolower(trim((string) ($data['email'] ?? ''))),
+                    'email' => $resolvedEmail,
                     'locale' => $user instanceof User ? $user->locale : 'ms',
                     'is_active' => $isActive,
                 ];
@@ -80,6 +85,17 @@ class SyncStaffUserAccountAction
                 }
             }
 
+            $employeeUpdates = [];
+            if ($employee->user_id !== $user->getKey()) {
+                $employeeUpdates['user_id'] = $user->getKey();
+            }
+            if (blank($employee->personal_email) && filled($user->email)) {
+                $employeeUpdates['personal_email'] = $user->email;
+            }
+            if ($employeeUpdates !== []) {
+                $employee->update($employeeUpdates);
+            }
+
             $hasDefaultBranch = $user->branches()->wherePivot('is_default', true)->exists();
             $user->branches()->syncWithoutDetaching([
                 $branch->getKey() => ['is_default' => ! $hasDefaultBranch],
@@ -93,10 +109,6 @@ class SyncStaffUserAccountAction
             ]);
             $user->unsetRelation('roles')->unsetRelation('permissions');
             $user->syncRoles([$roleName]);
-
-            if ($employee->user_id !== $user->getKey()) {
-                $employee->update(['user_id' => $user->getKey()]);
-            }
 
             app(PermissionRegistrar::class)->forgetCachedPermissions();
 
