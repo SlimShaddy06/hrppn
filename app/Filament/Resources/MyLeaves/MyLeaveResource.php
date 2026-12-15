@@ -49,6 +49,8 @@ class MyLeaveResource extends Resource
 
     protected static ?int $navigationSort = 1;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getNavigationLabel(): string
     {
         return __('hrppn.nav.apply.leave');
@@ -70,6 +72,11 @@ class MyLeaveResource extends Resource
     }
 
     public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
+    public static function canShowInApplyMenu(): bool
     {
         /** @var User|null $user */
         $user = Auth::user();

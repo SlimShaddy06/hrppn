@@ -20,8 +20,14 @@ return [
         ],
         'apply' => [
             'leave' => 'Leave',
+            'leave_apply' => 'Apply Leave',
+            'leave_list' => 'My Leave List',
             'claim' => 'Claim',
+            'claim_apply' => 'Submit Claim',
+            'claim_list' => 'My Claims',
             'timeoff' => 'TimeOff',
+            'timeoff_apply' => 'Apply TimeOff',
+            'timeoff_list' => 'TimeOff History',
         ],
     ],
 

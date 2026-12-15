@@ -108,6 +108,11 @@ class MyRecord extends Page
         $this->draftDateTo = $yearEnd;
         $this->appliedDateFrom = $yearStart;
         $this->appliedDateTo = $yearEnd;
+
+        $requestedTab = (string) request()->query('tab', '');
+        if ($requestedTab !== '') {
+            $this->setActiveTab($requestedTab);
+        }
     }
 
     public function setActiveTab(string $tab): void

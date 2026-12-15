@@ -2,6 +2,7 @@
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
+@source '../../../../resources/views/vendor/**/*';
 
 /* Default Dashmix Theme Tokens (dashmix.min.css) - HRPPN */
 :root {
@@ -189,8 +190,14 @@
     color: #546078;
 }
 
+.fi-sidebar-item.hrppn-sidebar-parent-toggle > .fi-sidebar-item-btn {
+    cursor: pointer;
+}
+
 .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover,
 .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:focus-visible,
+.fi-sidebar-item.hrppn-sidebar-parent-toggle > .fi-sidebar-item-btn:hover,
+.fi-sidebar-item.hrppn-sidebar-parent-toggle > .fi-sidebar-item-btn:focus-visible,
 .fi-sidebar-group-btn:hover,
 .fi-sidebar-database-notifications-btn:hover {
     background-color: var(--dm-sidebar-active) !important;
@@ -200,6 +207,10 @@
 .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover > .fi-icon,
 .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:focus-visible > .fi-sidebar-item-label,
 .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:focus-visible > .fi-icon,
+.fi-sidebar-item.hrppn-sidebar-parent-toggle > .fi-sidebar-item-btn:hover > .fi-sidebar-item-label,
+.fi-sidebar-item.hrppn-sidebar-parent-toggle > .fi-sidebar-item-btn:hover > .fi-icon,
+.fi-sidebar-item.hrppn-sidebar-parent-toggle > .fi-sidebar-item-btn:focus-visible > .fi-sidebar-item-label,
+.fi-sidebar-item.hrppn-sidebar-parent-toggle > .fi-sidebar-item-btn:focus-visible > .fi-icon,
 .fi-sidebar-database-notifications-btn:hover > .fi-sidebar-database-notifications-btn-label,
 .fi-sidebar-database-notifications-btn:hover > .fi-icon {
     color: #ffffff !important;

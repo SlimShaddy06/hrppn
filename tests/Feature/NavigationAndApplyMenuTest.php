@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\HalfDayPeriod;
 use App\Enums\LeaveStatus;
 use App\Filament\Pages\ApplyTimeOff;
+use App\Filament\Pages\LeaveCalendar;
 use App\Filament\Pages\MyAttendance;
 use App\Filament\Pages\MyProfile;
 use App\Filament\Pages\MyRecord;
@@ -48,6 +49,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     /** @var User $staffUser */
     $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
+    $staffUser->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
     /** @var User $branchAdmin */
     $branchAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
     /** @var User $superAdmin */
@@ -64,15 +66,38 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     app(BranchContext::class)->setBranch($besut);
     app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
 
-    expect(MyLeaveResource::shouldRegisterNavigation())->toBeTrue();
-    expect(MyClaimResource::shouldRegisterNavigation())->toBeTrue();
+    expect(MyLeaveResource::canShowInApplyMenu())->toBeTrue();
+    expect(MyClaimResource::canShowInApplyMenu())->toBeTrue();
     expect(ApplyTimeOff::canAccess())->toBeTrue();
     expect(MyProfile::canAccess())->toBeTrue();
     expect(MyRecord::canAccess())->toBeTrue();
     expect(MyAttendance::canAccess())->toBeTrue();
+    expect(LeaveCalendar::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
     expect(MyOvertimeResource::shouldRegisterNavigation())->toBeTrue();
     expect(MyPayslipResource::shouldRegisterNavigation())->toBeTrue();
     expect(MyTp1::canAccess())->toBeTrue();
+
+    // Verify rendered sidebar groups & sub-dropdown structure for staff
+    $dashboardHtml = $this->get("/admin/{$besut->code}")->assertOk()->getContent();
+    expect($dashboardHtml)
+        ->toContain('hrppn-sidebar-parent-toggle')
+        ->toContain(__('hrppn.nav.apply.leave_apply'))
+        ->toContain(__('hrppn.nav.apply.claim_apply'))
+        ->toContain(__('hrppn.nav.apply.timeoff_apply'))
+        ->not->toContain(__('hrppn.nav.groups.leave'));
+
+    $staffNavGroups = collect(Filament::getNavigation())
+        ->mapWithKeys(fn ($group): array => [(string) $group->getLabel() => collect($group->getItems())]);
+
+    expect($staffNavGroups->has(__('hrppn.nav.groups.leave')))->toBeFalse();
+    expect($staffNavGroups->has(__('hrppn.nav.groups.apply')))->toBeTrue();
+
+    $applyItems = $staffNavGroups->get(__('hrppn.nav.groups.apply'));
+    expect($applyItems)->toHaveCount(3);
+    foreach ($applyItems as $parentItem) {
+        expect($parentItem->getUrl())->toBeNull();
+        expect(count($parentItem->getChildItems()))->toBe(2);
+    }
 
     expect(LeaveApplicationResource::shouldRegisterNavigation())->toBeFalse();
     expect(LeaveEntitlementResource::shouldRegisterNavigation())->toBeFalse();
@@ -96,11 +121,12 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
 
     expect(LeaveApplicationResource::shouldRegisterNavigation())->toBeTrue();
+    expect(LeaveCalendar::getNavigationGroup())->toBe(__('hrppn.nav.groups.leave'));
     expect(PublicHolidayResource::shouldRegisterNavigation())->toBeTrue();
     expect(ClaimResource::canViewAny())->toBeTrue();
     expect(EmploymentResource::canViewAny())->toBeTrue();
-    expect(MyLeaveResource::shouldRegisterNavigation())->toBe($hasLinkedEmployee);
-    expect(MyClaimResource::shouldRegisterNavigation())->toBe($hasLinkedEmployee);
+    expect(MyLeaveResource::canShowInApplyMenu())->toBe($hasLinkedEmployee);
+    expect(MyClaimResource::canShowInApplyMenu())->toBe($hasLinkedEmployee);
     expect(ApplyTimeOff::canAccess())->toBe($hasLinkedEmployee);
     expect(UserResource::shouldRegisterNavigation())->toBeFalse();
     expect(SettingResource::shouldRegisterNavigation())->toBeFalse();

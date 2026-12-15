@@ -20,8 +20,14 @@ return [
         ],
         'apply' => [
             'leave' => 'Cuti',
+            'leave_apply' => 'Mohon Cuti',
+            'leave_list' => 'Senarai Cuti Saya',
             'claim' => 'Tuntutan',
+            'claim_apply' => 'Mohon Tuntutan',
+            'claim_list' => 'Senarai Tuntutan Saya',
             'timeoff' => 'TimeOff',
+            'timeoff_apply' => 'Mohon TimeOff',
+            'timeoff_list' => 'Rekod TimeOff Saya',
         ],
     ],
 

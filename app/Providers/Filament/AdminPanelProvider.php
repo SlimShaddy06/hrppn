@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\ApplyTimeOff;
 use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Pages\MyRecord;
+use App\Filament\Resources\MyClaims\MyClaimResource;
+use App\Filament\Resources\MyLeaves\MyLeaveResource;
 use App\Http\Middleware\EnforceSessionTimeout;
 use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\SetBranchContext;
@@ -21,6 +25,7 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
+use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -71,19 +76,105 @@ class AdminPanelProvider extends PanelProvider
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->navigationGroups([
                 NavigationGroup::make()
-                    ->label(fn (): string => __('hrppn.nav.groups.apply')),
+                    ->label(fn (): string => __('hrppn.nav.groups.hr'))
+                    ->collapsible(),
                 NavigationGroup::make()
-                    ->label(fn (): string => __('hrppn.nav.groups.hr')),
+                    ->label(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->collapsible(),
                 NavigationGroup::make()
-                    ->label(fn (): string => __('hrppn.nav.groups.leave')),
+                    ->label(fn (): string => __('hrppn.nav.groups.leave'))
+                    ->collapsible(),
                 NavigationGroup::make()
-                    ->label(fn (): string => __('hrppn.nav.groups.payroll')),
+                    ->label(fn (): string => __('hrppn.nav.groups.payroll'))
+                    ->collapsible(),
                 NavigationGroup::make()
-                    ->label(fn (): string => __('hrppn.nav.groups.organization')),
+                    ->label(fn (): string => __('hrppn.nav.groups.organization'))
+                    ->collapsible(),
                 NavigationGroup::make()
-                    ->label(fn (): string => __('hrppn.nav.groups.security')),
+                    ->label(fn (): string => __('hrppn.nav.groups.security'))
+                    ->collapsible(),
                 NavigationGroup::make()
-                    ->label(fn (): string => __('hrppn.nav.groups.system')),
+                    ->label(fn (): string => __('hrppn.nav.groups.system'))
+                    ->collapsible(),
+            ])
+            ->navigationItems([
+                NavigationItem::make()
+                    ->key('apply_leave')
+                    ->label(fn (): string => __('hrppn.nav.apply.leave'))
+                    ->icon('heroicon-o-calendar')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(1)
+                    ->visible(fn (): bool => MyLeaveResource::canShowInApplyMenu()),
+
+                NavigationItem::make('apply_leave_create')
+                    ->label(fn (): string => __('hrppn.nav.apply.leave_apply'))
+                    ->parentItem('apply_leave')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(1)
+                    ->url(fn (): string => MyLeaveResource::getUrl('create'))
+                    ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.resources.my-leaves.create'))
+                    ->visible(fn (): bool => MyLeaveResource::canShowInApplyMenu()),
+
+                NavigationItem::make('apply_leave_index')
+                    ->label(fn (): string => __('hrppn.nav.apply.leave_list'))
+                    ->parentItem('apply_leave')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(2)
+                    ->url(fn (): string => MyLeaveResource::getUrl('index'))
+                    ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.resources.my-leaves.index'))
+                    ->visible(fn (): bool => MyLeaveResource::canShowInApplyMenu()),
+
+                NavigationItem::make()
+                    ->key('apply_claim')
+                    ->label(fn (): string => __('hrppn.nav.apply.claim'))
+                    ->icon('heroicon-o-receipt-refund')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(2)
+                    ->visible(fn (): bool => MyClaimResource::canShowInApplyMenu()),
+
+                NavigationItem::make('apply_claim_create')
+                    ->label(fn (): string => __('hrppn.nav.apply.claim_apply'))
+                    ->parentItem('apply_claim')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(1)
+                    ->url(fn (): string => MyClaimResource::getUrl('create'))
+                    ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.resources.my-claims.create'))
+                    ->visible(fn (): bool => MyClaimResource::canShowInApplyMenu()),
+
+                NavigationItem::make('apply_claim_index')
+                    ->label(fn (): string => __('hrppn.nav.apply.claim_list'))
+                    ->parentItem('apply_claim')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(2)
+                    ->url(fn (): string => MyClaimResource::getUrl('index'))
+                    ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.resources.my-claims.index'))
+                    ->visible(fn (): bool => MyClaimResource::canShowInApplyMenu()),
+
+                NavigationItem::make()
+                    ->key('apply_timeoff')
+                    ->label(fn (): string => __('hrppn.nav.apply.timeoff'))
+                    ->icon('heroicon-o-clock')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(3)
+                    ->visible(fn (): bool => ApplyTimeOff::canAccess()),
+
+                NavigationItem::make('apply_timeoff_create')
+                    ->label(fn (): string => __('hrppn.nav.apply.timeoff_apply'))
+                    ->parentItem('apply_timeoff')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(1)
+                    ->url(fn (): string => ApplyTimeOff::getUrl())
+                    ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.pages.apply-time-off'))
+                    ->visible(fn (): bool => ApplyTimeOff::canAccess()),
+
+                NavigationItem::make('apply_timeoff_history')
+                    ->label(fn (): string => __('hrppn.nav.apply.timeoff_list'))
+                    ->parentItem('apply_timeoff')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(2)
+                    ->url(fn (): string => MyRecord::getUrl(['tab' => 'timeoff']))
+                    ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.pages.my-record') && request()->query('tab') === 'timeoff')
+                    ->visible(fn (): bool => ApplyTimeOff::canAccess() && MyRecord::canAccess()),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
