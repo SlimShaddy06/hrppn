@@ -56,6 +56,8 @@ RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
     && mkdir -p storage/app/private storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && php artisan package:discover --ansi \
     && php artisan filament:assets \
+    && php artisan filament:cache-components \
+    && php artisan icons:cache \
     && chown -R www-data:www-data storage bootstrap/cache public
 
 ENV TZ=Asia/Kuala_Lumpur

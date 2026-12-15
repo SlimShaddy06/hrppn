@@ -36,7 +36,6 @@ fi
 APP_LISTEN_PORT="${PORT:-8080}"
 sed -i "s/listen [0-9]* default_server;/listen ${APP_LISTEN_PORT} default_server;/g" /etc/nginx/http.d/default.conf
 
-php artisan optimize:clear >/dev/null 2>&1 || true
 php artisan storage:link --force >/dev/null 2>&1 || true
 
 if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
@@ -59,7 +58,8 @@ if [ "${AUTO_SEED_EMPTY:-true}" = "true" ]; then
     fi
 fi
 
-php artisan filament:optimize
+php artisan config:cache --no-interaction
+php artisan route:cache --no-interaction
 
 chown -R www-data:www-data storage bootstrap/cache
 
