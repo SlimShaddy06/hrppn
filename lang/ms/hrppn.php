@@ -1257,6 +1257,13 @@ return [
         'apply_leave' => 'Mohon Cuti',
         'update_profile' => 'Kemas Kini Profil & Bank',
         'pending_leave_label' => 'Permohonan cuti (:days hari)',
+        'approval_heading' => 'Kelulusan',
+        'approval_leave' => 'Cuti',
+        'approval_claims' => 'Tuntutan',
+        'approval_overtime' => 'Kerja Lebih Masa',
+        'approval_payroll' => 'Gaji',
+        'approval_profile' => 'Kemas Kini Profil',
+        'approval_tp1' => 'Borang TP1',
     ],
 
     'my_profile' => [

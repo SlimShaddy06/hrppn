@@ -1257,6 +1257,13 @@ return [
         'apply_leave' => 'Apply Leave',
         'update_profile' => 'Update Profile & Bank',
         'pending_leave_label' => 'Leave application (:days days)',
+        'approval_heading' => 'Approval',
+        'approval_leave' => 'Leave',
+        'approval_claims' => 'Claims',
+        'approval_overtime' => 'Overtime',
+        'approval_payroll' => 'Payroll',
+        'approval_profile' => 'Profile Update',
+        'approval_tp1' => 'TP1 Relief',
     ],
 
     'my_profile' => [

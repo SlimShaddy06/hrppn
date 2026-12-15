@@ -5,35 +5,49 @@ declare(strict_types=1);
 namespace App\Filament\Pages;
 
 use App\Enums\BranchType;
+use App\Enums\ClaimStatus;
 use App\Enums\EmploymentStatus;
 use App\Enums\LeaveStatus;
+use App\Enums\OvertimeStatus;
 use App\Enums\PayrollStatus;
+use App\Enums\ProfileUpdateStatus;
 use App\Enums\SystemRole;
+use App\Enums\Tp1Status;
 use App\Enums\TransferStatus;
 use App\Filament\Resources\Activities\ActivityResource;
 use App\Filament\Resources\BranchTransfers\BranchTransferResource;
 use App\Filament\Resources\CalendarEvents\CalendarEventResource;
+use App\Filament\Resources\Claims\ClaimResource;
 use App\Filament\Resources\Employments\EmploymentResource;
 use App\Filament\Resources\LeaveApplications\LeaveApplicationResource;
 use App\Filament\Resources\MyClaims\MyClaimResource;
 use App\Filament\Resources\MyLeaves\MyLeaveResource;
 use App\Filament\Resources\MyOvertimes\MyOvertimeResource;
 use App\Filament\Resources\MyPayslips\MyPayslipResource;
+use App\Filament\Resources\OvertimeRequests\OvertimeRequestResource;
+use App\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Filament\Resources\Positions\PositionResource;
+use App\Filament\Resources\ProfileUpdateRequests\ProfileUpdateRequestResource;
+use App\Filament\Resources\Tp1Declarations\Tp1DeclarationResource;
 use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\BranchTransfer;
 use App\Models\CalendarEvent;
+use App\Models\Claim;
 use App\Models\Department;
 use App\Models\EmployeeDocument;
 use App\Models\Employment;
 use App\Models\EmploymentType;
 use App\Models\LeaveApplication;
 use App\Models\LeaveEntitlement;
+use App\Models\OvertimeRequest;
 use App\Models\PayrollItem;
+use App\Models\PayrollRun;
 use App\Models\Position;
+use App\Models\ProfileUpdateRequest;
 use App\Models\PublicHoliday;
 use App\Models\ServiceEvent;
+use App\Models\Tp1Declaration;
 use App\Models\User;
 use App\Support\BranchContext;
 use Carbon\CarbonImmutable;
@@ -47,6 +61,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class Dashboard extends BaseDashboard
@@ -300,6 +315,10 @@ class Dashboard extends BaseDashboard
         // 4. Pending Transfers & Upcoming Alerts
         $alerts = $this->buildPendingAndAlerts($isHqView);
 
+        // 5. Approval Menu Tiles & Pending Counts
+        $approvalTiles = $this->buildApprovalTiles($isHqView);
+        $approvalTotal = array_sum(array_column($approvalTiles, 'count'));
+
         return [
             'isAdminView' => true,
             'isHqView' => $isHqView,
@@ -307,6 +326,8 @@ class Dashboard extends BaseDashboard
             'roleLabel' => $roleLabel,
             'tenant' => $tenant,
             'now' => $now,
+            'approvalTiles' => $approvalTiles,
+            'approvalTotal' => $approvalTotal,
             'totalStaff' => $activeStaffCount,
             'totalEmployments' => $totalEmployments,
             'unpaidLeaveCount' => $unpaidLeaveCount,
@@ -671,5 +692,79 @@ class Dashboard extends BaseDashboard
         }
 
         return array_slice($alerts, 0, 5);
+    }
+
+    /**
+     * @return list<array{key: string, label: string, count: int, url: string}>
+     */
+    protected function buildApprovalTiles(bool $isHqView): array
+    {
+        /** @var list<array{key: string, label: string, resource: class-string, model: class-string<Model>, status: string}> $definitions */
+        $definitions = [
+            [
+                'key' => 'leave',
+                'label' => __('hrppn.dashboard.approval_leave'),
+                'resource' => LeaveApplicationResource::class,
+                'model' => LeaveApplication::class,
+                'status' => LeaveStatus::Pending->value,
+            ],
+            [
+                'key' => 'financial',
+                'label' => __('hrppn.dashboard.approval_claims'),
+                'resource' => ClaimResource::class,
+                'model' => Claim::class,
+                'status' => ClaimStatus::Pending->value,
+            ],
+            [
+                'key' => 'overtime',
+                'label' => __('hrppn.dashboard.approval_overtime'),
+                'resource' => OvertimeRequestResource::class,
+                'model' => OvertimeRequest::class,
+                'status' => OvertimeStatus::Pending->value,
+            ],
+            [
+                'key' => 'payroll',
+                'label' => __('hrppn.dashboard.approval_payroll'),
+                'resource' => PayrollRunResource::class,
+                'model' => PayrollRun::class,
+                'status' => PayrollStatus::Computed->value,
+            ],
+            [
+                'key' => 'profile_update',
+                'label' => __('hrppn.dashboard.approval_profile'),
+                'resource' => ProfileUpdateRequestResource::class,
+                'model' => ProfileUpdateRequest::class,
+                'status' => ProfileUpdateStatus::Pending->value,
+            ],
+            [
+                'key' => 'tp1',
+                'label' => __('hrppn.dashboard.approval_tp1'),
+                'resource' => Tp1DeclarationResource::class,
+                'model' => Tp1Declaration::class,
+                'status' => Tp1Status::Pending->value,
+            ],
+        ];
+
+        $tiles = [];
+
+        foreach ($definitions as $item) {
+            if (! $item['resource']::canViewAny()) {
+                continue;
+            }
+
+            $query = $item['model']::query()->where('status', $item['status']);
+            if ($isHqView) {
+                $query->withoutGlobalScope('branch');
+            }
+
+            $tiles[] = [
+                'key' => $item['key'],
+                'label' => $item['label'],
+                'count' => $query->count(),
+                'url' => $item['resource']::getUrl('index'),
+            ];
+        }
+
+        return $tiles;
     }
 }

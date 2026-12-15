@@ -47,6 +47,89 @@
         </div>
 
         @if ($isAdminView)
+            {{-- Approval Quick Menu Bar --}}
+            @if (! empty($approvalTiles))
+                <div class="rounded-xl border border-[#dfe4f1] bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#202530]">
+                    <div class="flex items-center gap-2.5">
+                        <h2 class="text-base font-bold tracking-tight text-[#1e293b] dark:text-white">
+                            {{ __('hrppn.dashboard.approval_heading') }}
+                        </h2>
+                        <span class="inline-flex min-w-7 items-center justify-center rounded-full border border-rose-300 bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-500 tabular-nums dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300">
+                            {{ $approvalTotal }}
+                        </span>
+                    </div>
+
+                    <div class="mt-4 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
+                        @foreach ($approvalTiles as $tile)
+                            <a
+                                href="{{ $tile['url'] }}"
+                                wire:navigate
+                                class="group relative flex flex-col items-center justify-center rounded-xl border border-[#e5e9f2] bg-white px-3 py-5 text-center transition-all duration-150 hover:-translate-y-0.5 hover:border-[#0665d0]/45 hover:shadow-md dark:border-white/10 dark:bg-[#242933] dark:hover:border-sky-400/50"
+                            >
+                                <span class="absolute top-2.5 right-3 text-xs font-bold text-rose-500 tabular-nums dark:text-rose-400">
+                                    {{ $tile['count'] }}
+                                </span>
+
+                                <div class="flex h-11 w-11 items-center justify-center">
+                                    @switch($tile['key'])
+                                        @case('leave')
+                                            <svg viewBox="0 0 36 36" fill="none" class="h-9 w-9">
+                                                <rect x="6" y="7" width="24" height="23" rx="6" stroke="#0d3b66" stroke-width="2" />
+                                                <path d="M12 4.5V9M24 4.5V9" stroke="#14b8a6" stroke-width="2" stroke-linecap="round" />
+                                                <path d="M11.5 18.5H16.5M14 16V21" stroke="#0d3b66" stroke-width="2" stroke-linecap="round" />
+                                                <path d="M14 7H24C27.3137 7 30 9.68629 30 13V15" stroke="#14b8a6" stroke-width="2" stroke-linecap="round" />
+                                            </svg>
+                                            @break
+
+                                        @case('financial')
+                                            <svg viewBox="0 0 36 36" fill="none" class="h-9 w-9">
+                                                <rect x="6" y="13" width="24" height="16" rx="5" stroke="#0d3b66" stroke-width="2" />
+                                                <path d="M9 13L13.5 7.5H23.5L27 13" stroke="#14b8a6" stroke-width="2" stroke-linejoin="round" />
+                                                <path d="M18 18V24M15 21H21" stroke="#0d3b66" stroke-width="2" stroke-linecap="round" />
+                                            </svg>
+                                            @break
+
+                                        @case('overtime')
+                                            <svg viewBox="0 0 36 36" fill="none" class="h-9 w-9">
+                                                <rect x="6" y="7" width="21" height="21" rx="5" stroke="#0d3b66" stroke-width="2" />
+                                                <path d="M11.5 4.5V8.5M21.5 4.5V8.5M6 13H27" stroke="#14b8a6" stroke-width="2" stroke-linecap="round" />
+                                                <path d="M23.5 29.5L30.5 22.5L28 20L21 27V29.5H23.5Z" stroke="#0d3b66" stroke-width="1.8" stroke-linejoin="round" fill="white" />
+                                            </svg>
+                                            @break
+
+                                        @case('payroll')
+                                            <svg viewBox="0 0 36 36" fill="none" class="h-9 w-9">
+                                                <path d="M27.5 18C27.5 23.2467 23.2467 27.5 18 27.5C12.7533 27.5 8.5 23.2467 8.5 18C8.5 12.7533 12.7533 8.5 18 8.5" stroke="#0d3b66" stroke-width="2" stroke-linecap="round" />
+                                                <path d="M22.5 8.5H28.5V14.5M28.5 8.5L22.5 14.5" stroke="#14b8a6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                                <path d="M18 13.5V22.5M20.5 15.5C20.5 14.4 19.4 13.8 18 13.8C16.6 13.8 15.5 14.4 15.5 15.5C15.5 16.6 16.6 17.2 18 17.5C19.4 17.8 20.5 18.4 20.5 19.6C20.5 20.8 19.4 21.5 18 21.5C16.6 21.5 15.5 20.8 15.5 19.7" stroke="#0d3b66" stroke-width="1.9" stroke-linecap="round" />
+                                            </svg>
+                                            @break
+
+                                        @case('profile_update')
+                                            <svg viewBox="0 0 36 36" fill="none" class="h-9 w-9">
+                                                <path d="M9 6.5H24.5C26.1569 6.5 27.5 7.84315 27.5 9.5V29.5L24.5 27.5L21.5 29.5L18.5 27.5L15.5 29.5L12.5 27.5L9.5 29.5V9.5C9.5 7.84315 10.8431 6.5 12.5 6.5" stroke="#0d3b66" stroke-width="2" stroke-linejoin="round" />
+                                                <path d="M15 14.5H21M18 11.5V17.5" stroke="#14b8a6" stroke-width="2" stroke-linecap="round" />
+                                                <path d="M14.5 21.5H22.5" stroke="#0d3b66" stroke-width="2" stroke-linecap="round" />
+                                            </svg>
+                                            @break
+
+                                        @default
+                                            <svg viewBox="0 0 36 36" fill="none" class="h-9 w-9">
+                                                <circle cx="18" cy="19.5" r="10.5" stroke="#0d3b66" stroke-width="2" />
+                                                <path d="M15 5.5H21M18 5.5V9M18 14.5V19.5L21.5 21.5" stroke="#14b8a6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                            </svg>
+                                    @endswitch
+                                </div>
+
+                                <span class="mt-2.5 text-xs font-semibold leading-snug text-[#1e293b] group-hover:text-[#0665d0] dark:text-slate-100 dark:group-hover:text-sky-300">
+                                    {{ $tile['label'] }}
+                                </span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
             {{-- Top 3-Card Row --}}
             <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
                 {{-- Card 1: Total Staff + Vertical Bar Chart --}}
