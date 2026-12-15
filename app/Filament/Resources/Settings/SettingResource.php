@@ -8,6 +8,7 @@ use App\Filament\Resources\Settings\Pages\CreateSetting;
 use App\Filament\Resources\Settings\Pages\EditSetting;
 use App\Filament\Resources\Settings\Pages\ListSettings;
 use App\Models\Setting;
+use App\Models\User;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -45,6 +46,11 @@ class SettingResource extends Resource
     public static function getNavigationGroup(): ?string
     {
         return __('hrppn.nav.groups.system');
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return parent::shouldRegisterNavigation() && User::isCurrentSuperAdmin();
     }
 
     public static function form(Schema $schema): Schema

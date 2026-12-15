@@ -7,6 +7,7 @@ namespace App\Filament\Resources\Activities;
 use App\Filament\Resources\Activities\Pages\ListActivities;
 use App\Filament\Resources\Activities\Pages\ViewActivity;
 use App\Models\Activity;
+use App\Models\User;
 use BackedEnum;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\KeyValueEntry;
@@ -39,6 +40,11 @@ class ActivityResource extends Resource
     public static function getNavigationGroup(): ?string
     {
         return __('hrppn.nav.groups.system');
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return parent::shouldRegisterNavigation() && User::isCurrentSuperAdmin();
     }
 
     public static function canCreate(): bool

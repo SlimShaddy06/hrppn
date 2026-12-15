@@ -61,12 +61,7 @@ class UserResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        /** @var User|null $user */
-        $user = Auth::user();
-
-        return parent::shouldRegisterNavigation()
-            && $user !== null
-            && $user->isSuperAdmin();
+        return parent::shouldRegisterNavigation() && User::isCurrentSuperAdmin();
     }
 
     /**

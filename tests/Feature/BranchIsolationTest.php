@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\SystemRole;
 use App\Filament\Resources\Settings\Pages\ListSettings;
+use App\Filament\Resources\Settings\SettingResource;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Activity;
@@ -247,7 +248,7 @@ it('supports branch-scoped roles via spatie teams', function (): void {
     expect(Activity::query()->withoutGlobalScope('branch')->count())->toBeGreaterThanOrEqual(0);
 });
 
-it('hides Security & Access sidebar group for PPK and PPN admins', function (): void {
+it('hides Security & Access and System & Audit sidebar groups for PPK and PPN admins', function (): void {
     /** @var Branch $ppn */
     $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
     /** @var Branch $besut */
@@ -262,8 +263,11 @@ it('hides Security & Access sidebar group for PPK and PPN admins', function (): 
         ->get("/admin/{$ppn->code}")
         ->assertOk()
         ->assertDontSee(__('hrppn.nav.groups.security'))
+        ->assertDontSee(__('hrppn.nav.groups.system'))
         ->assertDontSee(UserResource::getUrl('index', ['tenant' => $ppn]), false)
-        ->assertDontSee(RoleResource::getUrl('index', ['tenant' => $ppn]), false);
+        ->assertDontSee(RoleResource::getUrl('index', ['tenant' => $ppn]), false)
+        ->assertDontSee(SettingResource::getUrl('index', ['tenant' => $ppn]), false)
+        ->assertDontSee(__('hrppn.resources.activity.plural'));
 
     session()->flush();
     $this->app->forgetInstance(Filament\Navigation\NavigationManager::class);
@@ -272,11 +276,14 @@ it('hides Security & Access sidebar group for PPK and PPN admins', function (): 
         ->get("/admin/{$besut->code}")
         ->assertOk()
         ->assertDontSee(__('hrppn.nav.groups.security'))
+        ->assertDontSee(__('hrppn.nav.groups.system'))
         ->assertDontSee(UserResource::getUrl('index', ['tenant' => $besut]), false)
-        ->assertDontSee(RoleResource::getUrl('index', ['tenant' => $besut]), false);
+        ->assertDontSee(RoleResource::getUrl('index', ['tenant' => $besut]), false)
+        ->assertDontSee(SettingResource::getUrl('index', ['tenant' => $besut]), false)
+        ->assertDontSee(__('hrppn.resources.activity.plural'));
 });
 
-it('keeps Security & Access sidebar group visible for Super Admin', function (): void {
+it('keeps Security & Access and System & Audit sidebar groups visible for Super Admin', function (): void {
     /** @var Branch $ppn */
     $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
     /** @var User $superAdmin */
@@ -286,6 +293,9 @@ it('keeps Security & Access sidebar group visible for Super Admin', function ():
         ->get("/admin/{$ppn->code}")
         ->assertOk()
         ->assertSee(__('hrppn.nav.groups.security'))
+        ->assertSee(__('hrppn.nav.groups.system'))
         ->assertSee(UserResource::getUrl('index', ['tenant' => $ppn]), false)
-        ->assertSee(RoleResource::getUrl('index', ['tenant' => $ppn]), false);
+        ->assertSee(RoleResource::getUrl('index', ['tenant' => $ppn]), false)
+        ->assertSee(SettingResource::getUrl('index', ['tenant' => $ppn]), false)
+        ->assertSee(__('hrppn.resources.activity.plural'));
 });

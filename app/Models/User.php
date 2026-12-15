@@ -24,6 +24,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -183,6 +184,13 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     public function isSuperAdmin(): bool
     {
         return $this->hasAnyBranchRole([SystemRole::SuperAdmin->value]);
+    }
+
+    public static function isCurrentSuperAdmin(): bool
+    {
+        $user = Auth::user();
+
+        return $user instanceof self && $user->isSuperAdmin();
     }
 
     public function isStateWideUser(): bool
