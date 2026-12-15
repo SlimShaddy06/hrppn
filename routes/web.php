@@ -8,6 +8,7 @@ use App\Http\Controllers\LeaveDocumentController;
 use App\Http\Controllers\LetterDownloadController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\PayslipPrintController;
+use App\Http\Controllers\StaffAttachmentController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/admin')->name('home');
@@ -19,6 +20,14 @@ Route::post('/locale/{locale}', [LocaleController::class, 'update'])
 Route::get('/employee-documents/{document}/download', [EmployeeDocumentController::class, 'download'])
     ->middleware(['web', 'auth', 'signed'])
     ->name('employee-documents.download');
+
+Route::get('/employee-trainings/{training}/download', [StaffAttachmentController::class, 'downloadTrainingCertificate'])
+    ->middleware(['web', 'auth', 'signed'])
+    ->name('employee-trainings.download');
+
+Route::get('/employee-disciplinary/{record}/download', [StaffAttachmentController::class, 'downloadDisciplinaryAttachment'])
+    ->middleware(['web', 'auth', 'signed'])
+    ->name('employee-disciplinary.download');
 
 Route::get('/payroll/payslip/{payrollItem}/print', [PayslipPrintController::class, 'show'])
     ->middleware(['web', 'auth'])

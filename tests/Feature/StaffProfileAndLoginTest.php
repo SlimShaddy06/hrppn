@@ -31,7 +31,7 @@ beforeEach(function (): void {
     $this->seed();
 });
 
-it('displays top combined tabs with personal info as default tab on staff view and edit pages', function (): void {
+it('displays 14 vertical staff menu sections with personal detail as default on staff view and edit pages', function (): void {
     /** @var Branch $ppn */
     $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
     /** @var User $hrPpn */
@@ -53,15 +53,19 @@ it('displays top combined tabs with personal info as default tab on staff view a
 
     Livewire::test(ViewEmployment::class, ['record' => $employment->getRouteKey()])
         ->assertOk()
-        ->assertSet('activeRelationManager', '')
+        ->assertSet('activeSection', 'personal')
         ->assertSee($employment->employee->full_name)
         ->assertSee(__('hrppn.resources.employment.tabs.personal'))
-        ->assertSee(__('hrppn.resources.employment.tabs.service_salary'))
-        ->assertSee(__('hrppn.resources.employment.tabs.family_emergency'));
+        ->assertSee(__('hrppn.resources.employment.tabs.employment'))
+        ->assertSee(__('hrppn.resources.employment.tabs.family_detail'))
+        ->assertSee(__('hrppn.resources.employment.tabs.training_certificate'))
+        ->assertSee(__('hrppn.resources.employment.tabs.equipment'))
+        ->assertSee(__('hrppn.resources.employment.tabs.disciplinary'))
+        ->assertSee(__('hrppn.resources.employment.tabs.app_setting'));
 
     Livewire::test(EditEmployment::class, ['record' => $employment->getRouteKey()])
         ->assertOk()
-        ->assertSet('activeRelationManager', '')
+        ->assertSet('activeSection', 'personal')
         ->assertSee($employment->employee->full_name)
         ->assertSee(__('hrppn.resources.employment.sections.personal'))
         ->assertSee(__('hrppn.resources.employment.sections.login_account'));
@@ -234,4 +238,66 @@ it('registers a new staff member and optional login account through the popup mo
     $this->get(MyPayslipResource::getUrl('index', ['tenant' => $besut]))->assertOk();
     $this->get(MyClaimResource::getUrl('index', ['tenant' => $besut]))->assertOk();
     $this->get(MyAttendance::getUrl(['tenant' => $besut]))->assertOk();
+});
+
+it('registers staff without login and validates duplicate IC inside the add staff popup modal', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    $this->actingAs($besutAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    /** @var Department $department */
+    $department = Department::query()->firstOrFail();
+    /** @var Position $position */
+    $position = Position::query()->firstOrFail();
+    /** @var EmploymentType $employmentType */
+    $employmentType = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    Livewire::test(ListEmployments::class)
+        ->callAction('addStaff', data: [
+            'full_name' => 'Siti Nurhaliza Ahmad',
+            'ic_no' => '960311-11-5442',
+            'phone' => '013-8889900',
+            'staff_no' => '',
+            'department_id' => $department->getKey(),
+            'position_id' => $position->getKey(),
+            'employment_type_id' => $employmentType->getKey(),
+            'joined_at' => '2026-12-15',
+            'current_basic_salary_rm' => '2400.00',
+            'status' => 'active',
+            'create_login_account' => false,
+        ])
+        ->assertHasNoActionErrors();
+
+    /** @var Employment $created */
+    $created = Employment::query()
+        ->whereHas('employee', fn ($q) => $q->where('full_name', 'Siti Nurhaliza Ahmad'))
+        ->firstOrFail();
+
+    expect($created->employee->user_id)->toBeNull();
+    expect($created->employee->first_name)->toBe('Siti');
+    expect($created->employee->last_name)->toBe('Nurhaliza Ahmad');
+
+    Livewire::test(ListEmployments::class)
+        ->callAction('addStaff', data: [
+            'full_name' => 'Staf Duplikat',
+            'ic_no' => '960311-11-5442',
+            'phone' => '013-8889901',
+            'staff_no' => '',
+            'department_id' => $department->getKey(),
+            'position_id' => $position->getKey(),
+            'employment_type_id' => $employmentType->getKey(),
+            'joined_at' => '2026-12-15',
+            'current_basic_salary_rm' => '2400.00',
+            'status' => 'active',
+            'create_login_account' => false,
+        ])
+        ->assertHasActionErrors(['ic_no']);
 });

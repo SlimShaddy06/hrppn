@@ -5,32 +5,24 @@ declare(strict_types=1);
 namespace App\Filament\Resources\Employments\Pages;
 
 use App\Filament\Resources\Employments\Actions\ManageStaffLoginAction;
+use App\Filament\Resources\Employments\Concerns\InteractsWithStaffProfile;
 use App\Filament\Resources\Employments\EmploymentResource;
 use App\Models\Employment;
-use App\Support\MoneyHelper;
+use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 class ViewEmployment extends ViewRecord
 {
+    use InteractsWithStaffProfile;
+
     protected static string $resource = EmploymentResource::class;
 
-    public function hasCombinedRelationManagerTabsWithContent(): bool
-    {
-        return true;
-    }
-
-    public function getContentTabLabel(): ?string
-    {
-        return __('hrppn.resources.employment.tabs.personal');
-    }
-
-    public function getContentTabIcon(): string
-    {
-        return 'heroicon-o-user-circle';
-    }
+    protected string $view = 'filament.resources.employments.pages.staff-profile';
 
     public function getTitle(): string|Htmlable
     {
@@ -55,6 +47,18 @@ class ViewEmployment extends ViewRecord
         ]);
 
         return implode(' • ', $parts);
+    }
+
+    public function canManageStaffLogin(): bool
+    {
+        /** @var User|null $actor */
+        $actor = Auth::user();
+
+        return $this->record instanceof Employment
+            && ! $this->record->is_archived
+            && $actor !== null
+            && Gate::allows('update', $this->record)
+            && ($actor->can('Create:User') || $actor->can('Update:User'));
     }
 
     protected function getHeaderActions(): array
@@ -92,38 +96,6 @@ class ViewEmployment extends ViewRecord
      */
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        /** @var Employment $record */
-        $record = $this->record;
-        $employee = $record->employee;
-        $canViewSensitive = EmploymentResource::canViewUnmaskedSensitiveData();
-
-        $data['current_basic_salary_rm'] = MoneyHelper::toRinggitString($record->current_basic_salary_sen);
-        $data['employee_data'] = [
-            'photo_path' => $employee->photo_path,
-            'full_name' => $employee->full_name,
-            'ic_no' => $canViewSensitive ? $employee->ic_no : $employee->masked_ic,
-            'passport_no' => $canViewSensitive ? $employee->passport_no : (filled($employee->passport_no) ? '••••••••' : null),
-            'date_of_birth' => $employee->date_of_birth?->toDateString(),
-            'gender' => $employee->gender?->value,
-            'race' => $employee->race,
-            'religion' => $employee->religion,
-            'marital_status' => $employee->marital_status?->value,
-            'nationality' => $employee->nationality,
-            'phone' => $employee->phone,
-            'personal_email' => $employee->personal_email,
-            'permanent_address' => $employee->permanent_address,
-            'correspondence_address' => $employee->correspondence_address,
-            'epf_no' => $employee->epf_no,
-            'socso_no' => $employee->socso_no,
-            'income_tax_no' => $canViewSensitive ? $employee->income_tax_no : '••••••••',
-            'pcb_category' => $employee->pcb_category?->value,
-            'has_zakat' => $employee->has_zakat,
-            'zakat_amount_rm' => MoneyHelper::toRinggitString($employee->zakat_amount_sen),
-            'epf_employee_rate' => $employee->epf_employee_rate,
-            'bank_name' => $employee->bank_name,
-            'bank_account_no' => $canViewSensitive ? $employee->bank_account_no : $employee->masked_bank_account,
-        ];
-
-        return $data;
+        return $this->fillStaffProfileFormData($data, maskSensitive: true);
     }
 }

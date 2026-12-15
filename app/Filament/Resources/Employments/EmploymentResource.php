@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Employments;
 
+use App\Enums\BloodType;
 use App\Enums\BranchType;
+use App\Enums\EducationLevel;
 use App\Enums\EmploymentStatus;
 use App\Enums\Gender;
+use App\Enums\IcColor;
 use App\Enums\MaritalStatus;
 use App\Enums\PcbCategory;
 use App\Enums\SystemRole;
@@ -17,15 +20,19 @@ use App\Filament\Resources\Employments\Pages\ViewEmployment;
 use App\Filament\Resources\Employments\RelationManagers\AllowancesRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\ChildrenRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\DeductionsRelationManager;
+use App\Filament\Resources\Employments\RelationManagers\DisciplinaryRecordsRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\DocumentsRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\EducationsRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\EmergencyContactsRelationManager;
+use App\Filament\Resources\Employments\RelationManagers\EquipmentsRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\ExperiencesRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\SalaryHistoriesRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\ServiceEventsRelationManager;
 use App\Filament\Resources\Employments\RelationManagers\SpousesRelationManager;
+use App\Filament\Resources\Employments\RelationManagers\TrainingsRelationManager;
 use App\Models\Branch;
 use App\Models\Department;
+use App\Models\Employee;
 use App\Models\Employment;
 use App\Models\EmploymentType;
 use App\Models\Position;
@@ -290,6 +297,28 @@ class EmploymentResource extends Resource
                                     ->compact()
                                     ->columns(['default' => 1, 'sm' => 2])
                                     ->schema([
+                                        TextInput::make('employee_data.first_name')
+                                            ->label(__('hrppn.resources.employment.fields.first_name'))
+                                            ->maxLength(120)
+                                            ->live(onBlur: true)
+                                            ->afterStateUpdated(function (?string $state, Get $get, Set $set): void {
+                                                $combined = trim(((string) $state).' '.((string) $get('employee_data.last_name')));
+                                                if ($combined !== '') {
+                                                    $set('employee_data.full_name', $combined);
+                                                }
+                                            }),
+
+                                        TextInput::make('employee_data.last_name')
+                                            ->label(__('hrppn.resources.employment.fields.last_name'))
+                                            ->maxLength(120)
+                                            ->live(onBlur: true)
+                                            ->afterStateUpdated(function (?string $state, Get $get, Set $set): void {
+                                                $combined = trim(((string) $get('employee_data.first_name')).' '.((string) $state));
+                                                if ($combined !== '') {
+                                                    $set('employee_data.full_name', $combined);
+                                                }
+                                            }),
+
                                         TextInput::make('employee_data.full_name')
                                             ->label(__('hrppn.resources.employment.fields.full_name'))
                                             ->required()
@@ -488,17 +517,45 @@ class EmploymentResource extends Resource
                             ->label(__('hrppn.resources.employment.fields.date_of_birth'))
                             ->displayFormat('d/m/Y'),
 
+                        TextInput::make('employee_data.old_ic_no')
+                            ->label(__('hrppn.resources.employment.fields.old_ic_no'))
+                            ->maxLength(40),
+
+                        Select::make('employee_data.ic_color')
+                            ->label(__('hrppn.resources.employment.fields.ic_color'))
+                            ->options(IcColor::options()),
+
+                        TextInput::make('employee_data.place_of_birth')
+                            ->label(__('hrppn.resources.employment.fields.place_of_birth'))
+                            ->maxLength(120),
+
                         TextInput::make('employee_data.passport_no')
                             ->label(__('hrppn.resources.employment.fields.passport_no'))
                             ->maxLength(60),
 
-                        TextInput::make('employee_data.race')
+                        Select::make('employee_data.race')
                             ->label(__('hrppn.resources.employment.fields.race'))
-                            ->maxLength(50),
+                            ->options(Employee::raceOptions())
+                            ->searchable(),
 
-                        TextInput::make('employee_data.religion')
+                        Select::make('employee_data.religion')
                             ->label(__('hrppn.resources.employment.fields.religion'))
-                            ->maxLength(50),
+                            ->options(Employee::religionOptions())
+                            ->searchable(),
+
+                        Select::make('employee_data.blood_type')
+                            ->label(__('hrppn.resources.employment.fields.blood_type'))
+                            ->options(BloodType::options()),
+
+                        Select::make('employee_data.education_level')
+                            ->label(__('hrppn.resources.employment.fields.education_level'))
+                            ->options(EducationLevel::options()),
+
+                        TextInput::make('employee_data.family_members_count')
+                            ->label(__('hrppn.resources.employment.fields.family_members_count'))
+                            ->numeric()
+                            ->minValue(0)
+                            ->maxValue(99),
 
                         TextInput::make('employee_data.nationality')
                             ->label(__('hrppn.resources.employment.fields.nationality'))
@@ -658,9 +715,13 @@ class EmploymentResource extends Resource
             ])->icon('heroicon-o-users'),
 
             RelationGroup::make(__('hrppn.resources.employment.tabs.education_experience'), [
+                TrainingsRelationManager::class,
                 EducationsRelationManager::class,
                 ExperiencesRelationManager::class,
             ])->icon('heroicon-o-academic-cap'),
+
+            EquipmentsRelationManager::class,
+            DisciplinaryRecordsRelationManager::class,
         ];
     }
 

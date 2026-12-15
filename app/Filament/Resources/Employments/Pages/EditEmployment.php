@@ -9,10 +9,13 @@ use App\Actions\Employee\TerminateEmploymentAction;
 use App\Actions\Employee\UpdateBasicSalaryAction;
 use App\Enums\SalaryChangeReason;
 use App\Enums\TerminationReason;
+use App\Enums\WorkScheduleType;
 use App\Filament\Resources\Employments\Actions\ManageStaffLoginAction;
+use App\Filament\Resources\Employments\Concerns\InteractsWithStaffProfile;
 use App\Filament\Resources\Employments\EmploymentResource;
 use App\Models\Branch;
 use App\Models\Employment;
+use App\Models\EmploymentPolicySetting;
 use App\Models\User;
 use App\Support\MoneyHelper;
 use Carbon\Carbon;
@@ -27,25 +30,16 @@ use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class EditEmployment extends EditRecord
 {
+    use InteractsWithStaffProfile;
+
     protected static string $resource = EmploymentResource::class;
 
-    public function hasCombinedRelationManagerTabsWithContent(): bool
-    {
-        return true;
-    }
-
-    public function getContentTabLabel(): ?string
-    {
-        return __('hrppn.resources.employment.tabs.personal');
-    }
-
-    public function getContentTabIcon(): string
-    {
-        return 'heroicon-o-user-circle';
-    }
+    protected string $view = 'filament.resources.employments.pages.staff-profile';
 
     public function getTitle(): string|Htmlable
     {
@@ -70,6 +64,28 @@ class EditEmployment extends EditRecord
         ]);
 
         return implode(' • ', $parts);
+    }
+
+    public function canManageStaffLogin(): bool
+    {
+        /** @var User|null $actor */
+        $actor = Auth::user();
+
+        return $this->record instanceof Employment
+            && ! $this->record->is_archived
+            && $actor !== null
+            && Gate::allows('update', $this->record)
+            && ($actor->can('Create:User') || $actor->can('Update:User'));
+    }
+
+    protected function onValidationError(ValidationException $exception): void
+    {
+        $firstField = array_key_first($exception->errors());
+        if (is_string($firstField)) {
+            $this->activeSection = $this->resolveSectionForField($firstField);
+        }
+
+        parent::onValidationError($exception);
     }
 
     protected function getHeaderActions(): array
@@ -215,38 +231,7 @@ class EditEmployment extends EditRecord
      */
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        /** @var Employment $record */
-        $record = $this->record;
-        $employee = $record->employee;
-
-        $data['current_basic_salary_rm'] = MoneyHelper::toRinggitString($record->current_basic_salary_sen);
-        $data['employee_data'] = [
-            'photo_path' => $employee->photo_path,
-            'full_name' => $employee->full_name,
-            'ic_no' => $employee->ic_no,
-            'passport_no' => $employee->passport_no,
-            'date_of_birth' => $employee->date_of_birth?->toDateString(),
-            'gender' => $employee->gender?->value,
-            'race' => $employee->race,
-            'religion' => $employee->religion,
-            'marital_status' => $employee->marital_status?->value,
-            'nationality' => $employee->nationality,
-            'phone' => $employee->phone,
-            'personal_email' => $employee->personal_email,
-            'permanent_address' => $employee->permanent_address,
-            'correspondence_address' => $employee->correspondence_address,
-            'epf_no' => $employee->epf_no,
-            'socso_no' => $employee->socso_no,
-            'income_tax_no' => $employee->income_tax_no,
-            'pcb_category' => $employee->pcb_category?->value,
-            'has_zakat' => $employee->has_zakat,
-            'zakat_amount_rm' => MoneyHelper::toRinggitString($employee->zakat_amount_sen),
-            'epf_employee_rate' => $employee->epf_employee_rate,
-            'bank_name' => $employee->bank_name,
-            'bank_account_no' => $employee->bank_account_no,
-        ];
-
-        return $data;
+        return $this->fillStaffProfileFormData($data, maskSensitive: false);
     }
 
     /**
@@ -257,14 +242,106 @@ class EditEmployment extends EditRecord
         /** @var Employment $record */
         /** @var array<string, mixed> $employeeData */
         $employeeData = is_array($data['employee_data'] ?? null) ? $data['employee_data'] : [];
-        unset($data['employee_data'], $data['current_basic_salary_rm']);
+        /** @var array<string, mixed> $policyData */
+        $policyData = is_array($data['policy_data'] ?? null) ? $data['policy_data'] : [];
+        /** @var array<string, mixed> $appSettingData */
+        $appSettingData = is_array($data['app_setting_data'] ?? null) ? $data['app_setting_data'] : [];
+
+        unset(
+            $data['employee_data'],
+            $data['policy_data'],
+            $data['app_setting_data'],
+            $data['current_basic_salary_rm'],
+        );
 
         $zakatRm = $employeeData['zakat_amount_rm'] ?? 0;
         $employeeData['zakat_amount_sen'] = MoneyHelper::toCents(is_string($zakatRm) || is_int($zakatRm) || is_float($zakatRm) ? $zakatRm : 0);
         unset($employeeData['zakat_amount_rm']);
 
+        $firstName = trim((string) ($employeeData['first_name'] ?? ''));
+        $lastName = trim((string) ($employeeData['last_name'] ?? ''));
+        if ($firstName !== '' || $lastName !== '') {
+            $employeeData['full_name'] = trim($firstName.' '.$lastName);
+        }
+
+        if (($employeeData['family_members_count'] ?? null) === '') {
+            $employeeData['family_members_count'] = null;
+        }
+
         $record->employee->update($employeeData);
         $record->update($data);
+
+        if ($policyData !== []) {
+            $prorateRaw = $policyData['leave_prorate_override'] ?? null;
+            $prorateOverride = ($prorateRaw === null || $prorateRaw === '')
+                ? null
+                : (bool) (int) $prorateRaw;
+
+            $monthlyLimitRm = $policyData['monthly_claim_limit_rm'] ?? null;
+            $annualLimitRm = $policyData['annual_claim_limit_rm'] ?? null;
+
+            $policyAttributes = [
+                'branch_id' => $record->branch_id,
+                'annual_leave_override_days' => ($policyData['annual_leave_override_days'] ?? null) !== '' && ($policyData['annual_leave_override_days'] ?? null) !== null
+                    ? (float) $policyData['annual_leave_override_days']
+                    : null,
+                'carry_forward_max_days' => ($policyData['carry_forward_max_days'] ?? null) !== '' && ($policyData['carry_forward_max_days'] ?? null) !== null
+                    ? (float) $policyData['carry_forward_max_days']
+                    : null,
+                'leave_prorate_override' => $prorateOverride,
+                'leave_notes' => $policyData['leave_notes'] ?? null,
+                'claim_eligible' => (bool) ($policyData['claim_eligible'] ?? true),
+                'mileage_claim_eligible' => (bool) ($policyData['mileage_claim_eligible'] ?? true),
+                'monthly_claim_limit_sen' => ($monthlyLimitRm !== null && $monthlyLimitRm !== '')
+                    ? MoneyHelper::toCents(is_string($monthlyLimitRm) || is_int($monthlyLimitRm) || is_float($monthlyLimitRm) ? $monthlyLimitRm : 0)
+                    : null,
+                'annual_claim_limit_sen' => ($annualLimitRm !== null && $annualLimitRm !== '')
+                    ? MoneyHelper::toCents(is_string($annualLimitRm) || is_int($annualLimitRm) || is_float($annualLimitRm) ? $annualLimitRm : 0)
+                    : null,
+                'claim_notes' => $policyData['claim_notes'] ?? null,
+                'work_schedule_type' => $policyData['work_schedule_type'] ?? WorkScheduleType::Standard->value,
+                'work_start_time' => $policyData['work_start_time'] ?? '08:00',
+                'work_end_time' => $policyData['work_end_time'] ?? '17:00',
+                'break_minutes' => (int) ($policyData['break_minutes'] ?? 60),
+                'grace_late_minutes' => (int) ($policyData['grace_late_minutes'] ?? 15),
+                'overtime_eligible' => (bool) ($policyData['overtime_eligible'] ?? true),
+                'timeoff_in_lieu_eligible' => (bool) ($policyData['timeoff_in_lieu_eligible'] ?? false),
+                'geofence_required' => (bool) ($policyData['geofence_required'] ?? true),
+                'timeoff_notes' => $policyData['timeoff_notes'] ?? null,
+                'allow_mobile_checkin' => (bool) ($policyData['allow_mobile_checkin'] ?? true),
+                'allow_ess_profile_update' => (bool) ($policyData['allow_ess_profile_update'] ?? true),
+                'notify_payslip_email' => (bool) ($policyData['notify_payslip_email'] ?? true),
+                'notify_leave_email' => (bool) ($policyData['notify_leave_email'] ?? true),
+            ];
+
+            EmploymentPolicySetting::query()
+                ->withoutGlobalScope('branch')
+                ->updateOrCreate(
+                    ['employment_id' => $record->getKey()],
+                    $policyAttributes,
+                );
+        }
+
+        $linkedUser = $record->employee->user;
+        /** @var User|null $actor */
+        $actor = Auth::user();
+        if (
+            $linkedUser instanceof User
+            && $appSettingData !== []
+            && $actor !== null
+            && ($actor->can('Update:User') || $actor->isSuperAdmin())
+        ) {
+            $userUpdates = [];
+            if (isset($appSettingData['user_locale']) && in_array($appSettingData['user_locale'], ['ms', 'en'], true)) {
+                $userUpdates['locale'] = $appSettingData['user_locale'];
+            }
+            if (array_key_exists('user_is_active', $appSettingData)) {
+                $userUpdates['is_active'] = (bool) $appSettingData['user_is_active'];
+            }
+            if ($userUpdates !== []) {
+                $linkedUser->update($userUpdates);
+            }
+        }
 
         return $record;
     }

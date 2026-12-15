@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\BloodType;
+use App\Enums\EducationLevel;
 use App\Enums\Gender;
+use App\Enums\IcColor;
 use App\Enums\MaritalStatus;
 use App\Enums\PcbCategory;
 use App\Models\Concerns\HasAuditColumns;
@@ -24,14 +27,22 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int $id
  * @property int|null $user_id
  * @property string $full_name
+ * @property string|null $first_name
+ * @property string|null $last_name
  * @property string|null $ic_no
  * @property string|null $ic_no_hash
+ * @property string|null $old_ic_no
+ * @property IcColor|null $ic_color
  * @property string|null $passport_no
  * @property Carbon|null $date_of_birth
+ * @property string|null $place_of_birth
  * @property Gender|null $gender
  * @property string|null $race
  * @property string|null $religion
+ * @property BloodType|null $blood_type
+ * @property EducationLevel|null $education_level
  * @property MaritalStatus|null $marital_status
+ * @property int|null $family_members_count
  * @property string $nationality
  * @property string|null $permanent_address
  * @property string|null $correspondence_address
@@ -61,14 +72,22 @@ class Employee extends Model
     protected $fillable = [
         'user_id',
         'full_name',
+        'first_name',
+        'last_name',
         'ic_no',
         'ic_no_hash',
+        'old_ic_no',
+        'ic_color',
         'passport_no',
         'date_of_birth',
+        'place_of_birth',
         'gender',
         'race',
         'religion',
+        'blood_type',
+        'education_level',
         'marital_status',
+        'family_members_count',
         'nationality',
         'permanent_address',
         'correspondence_address',
@@ -110,8 +129,12 @@ class Employee extends Model
             'income_tax_no' => 'encrypted',
             'bank_account_no' => 'encrypted',
             'date_of_birth' => 'date',
+            'ic_color' => IcColor::class,
             'gender' => Gender::class,
+            'blood_type' => BloodType::class,
+            'education_level' => EducationLevel::class,
             'marital_status' => MaritalStatus::class,
+            'family_members_count' => 'integer',
             'pcb_category' => PcbCategory::class,
             'has_zakat' => 'boolean',
             'zakat_amount_sen' => 'integer',
@@ -122,6 +145,20 @@ class Employee extends Model
     protected static function booted(): void
     {
         static::saving(function (self $employee): void {
+            $firstName = trim((string) ($employee->first_name ?? ''));
+            $lastName = trim((string) ($employee->last_name ?? ''));
+
+            if ($firstName !== '' || $lastName !== '') {
+                $combined = trim($firstName.' '.$lastName);
+                if (blank($employee->full_name) || ($employee->isDirty(['first_name', 'last_name']) && ! $employee->isDirty('full_name'))) {
+                    $employee->full_name = $combined;
+                }
+            } elseif (filled($employee->full_name)) {
+                [$splitFirst, $splitLast] = self::splitFullName($employee->full_name);
+                $employee->first_name = $splitFirst;
+                $employee->last_name = $splitLast;
+            }
+
             if (filled($employee->ic_no)) {
                 $normalized = MalaysianIcParser::normalize($employee->ic_no);
                 $employee->ic_no = MalaysianIcParser::format($normalized);
@@ -151,6 +188,14 @@ class Employee extends Model
         return LogOptions::defaults()
             ->logOnly([
                 'full_name',
+                'first_name',
+                'last_name',
+                'old_ic_no',
+                'ic_color',
+                'place_of_birth',
+                'blood_type',
+                'education_level',
+                'family_members_count',
                 'photo_path',
                 'marital_status',
                 'phone',
@@ -259,5 +304,86 @@ class Employee extends Model
     public function serviceEvents(): HasMany
     {
         return $this->hasMany(ServiceEvent::class);
+    }
+
+    /**
+     * @return HasMany<EmployeeTraining, $this>
+     */
+    public function trainings(): HasMany
+    {
+        return $this->hasMany(EmployeeTraining::class);
+    }
+
+    /**
+     * @return HasMany<EmployeeEquipment, $this>
+     */
+    public function equipments(): HasMany
+    {
+        return $this->hasMany(EmployeeEquipment::class);
+    }
+
+    /**
+     * @return HasMany<EmployeeDisciplinaryRecord, $this>
+     */
+    public function disciplinaryRecords(): HasMany
+    {
+        return $this->hasMany(EmployeeDisciplinaryRecord::class);
+    }
+
+    /**
+     * @return array{0: string|null, 1: string|null}
+     */
+    public static function splitFullName(?string $fullName): array
+    {
+        $normalized = preg_replace('/\s+/', ' ', trim((string) $fullName)) ?? '';
+        if ($normalized === '') {
+            return [null, null];
+        }
+
+        $parts = explode(' ', $normalized, 2);
+
+        return [$parts[0], $parts[1] ?? null];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function raceOptions(?string $currentValue = null): array
+    {
+        $options = [
+            'Melayu' => __('hrppn.enums.race.melayu'),
+            'Cina' => __('hrppn.enums.race.cina'),
+            'India' => __('hrppn.enums.race.india'),
+            'Bumiputera Sabah' => __('hrppn.enums.race.bumiputera_sabah'),
+            'Bumiputera Sarawak' => __('hrppn.enums.race.bumiputera_sarawak'),
+            'Lain-lain' => __('hrppn.enums.race.other'),
+        ];
+
+        if (filled($currentValue) && ! array_key_exists($currentValue, $options)) {
+            $options[$currentValue] = $currentValue;
+        }
+
+        return $options;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function religionOptions(?string $currentValue = null): array
+    {
+        $options = [
+            'Islam' => __('hrppn.enums.religion.islam'),
+            'Buddha' => __('hrppn.enums.religion.buddha'),
+            'Hindu' => __('hrppn.enums.religion.hindu'),
+            'Kristian' => __('hrppn.enums.religion.kristian'),
+            'Sikh' => __('hrppn.enums.religion.sikh'),
+            'Lain-lain' => __('hrppn.enums.religion.other'),
+        ];
+
+        if (filled($currentValue) && ! array_key_exists($currentValue, $options)) {
+            $options[$currentValue] = $currentValue;
+        }
+
+        return $options;
     }
 }

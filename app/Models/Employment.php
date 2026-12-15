@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -340,5 +341,37 @@ class Employment extends Model
     public function leaveApplications(): HasMany
     {
         return $this->hasMany(LeaveApplication::class)->latest('start_date');
+    }
+
+    /**
+     * @return HasMany<EmployeeTraining, $this>
+     */
+    public function trainings(): HasMany
+    {
+        return $this->hasMany(EmployeeTraining::class)->orderByDesc('start_date')->orderByDesc('id');
+    }
+
+    /**
+     * @return HasMany<EmployeeEquipment, $this>
+     */
+    public function equipments(): HasMany
+    {
+        return $this->hasMany(EmployeeEquipment::class)->orderByDesc('assigned_at')->orderByDesc('id');
+    }
+
+    /**
+     * @return HasMany<EmployeeDisciplinaryRecord, $this>
+     */
+    public function disciplinaryRecords(): HasMany
+    {
+        return $this->hasMany(EmployeeDisciplinaryRecord::class)->orderByDesc('incident_date')->orderByDesc('id');
+    }
+
+    /**
+     * @return HasOne<EmploymentPolicySetting, $this>
+     */
+    public function policySetting(): HasOne
+    {
+        return $this->hasOne(EmploymentPolicySetting::class);
     }
 }

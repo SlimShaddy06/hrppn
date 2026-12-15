@@ -43,6 +43,10 @@ class RegisterStaffAction
         $employeeData['zakat_amount_sen'] = MoneyHelper::toCents(is_string($zakatRm) || is_int($zakatRm) || is_float($zakatRm) ? $zakatRm : 0);
         unset($employeeData['zakat_amount_rm']);
 
+        if (($employeeData['family_members_count'] ?? null) === '') {
+            $employeeData['family_members_count'] = null;
+        }
+
         if (filled($employeeData['ic_no'] ?? null) && is_string($employeeData['ic_no'])) {
             $dob = MalaysianIcParser::extractDateOfBirth($employeeData['ic_no']);
             if ($dob !== null && empty($employeeData['date_of_birth'])) {
