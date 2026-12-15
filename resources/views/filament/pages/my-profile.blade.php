@@ -7,6 +7,7 @@
         </x-filament::section>
     @else
         @php
+            $employee->ensurePhotoExistsOnDisk();
             $photoUrl = filled($employee->photo_path)
                 ? \Illuminate\Support\Facades\Storage::disk('public')->url($employee->photo_path)
                 : null;

@@ -9,6 +9,7 @@ use App\Enums\HalfDayPeriod;
 use App\Enums\SystemRole;
 use App\Filament\Resources\LeaveEntitlements\Pages\ListLeaveEntitlements;
 use App\Models\Employment;
+use App\Models\LeaveApplication;
 use App\Models\LeaveEntitlement;
 use App\Models\LeaveType;
 use App\Models\User;
@@ -28,10 +29,12 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -106,6 +109,7 @@ class LeaveEntitlementResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->recordAction('history')
             ->groups([
                 Group::make('employment.staff_no')
                     ->label(__('hrppn.resources.leave_entitlement.groups.staff'))
@@ -128,8 +132,10 @@ class LeaveEntitlementResource extends Resource
 
                 TextColumn::make('year')
                     ->label(__('hrppn.resources.leave_entitlement.fields.year'))
+                    ->badge()
+                    ->color('gray')
                     ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(),
 
                 TextColumn::make('entitled_days')
                     ->label(__('hrppn.resources.leave_entitlement.fields.entitled_days'))
@@ -183,10 +189,7 @@ class LeaveEntitlementResource extends Resource
                     ->preload(),
                 SelectFilter::make('year')
                     ->label(__('hrppn.resources.leave_entitlement.fields.year'))
-                    ->options([
-                        (string) now()->year => (string) now()->year,
-                        (string) (now()->year + 1) => (string) (now()->year + 1),
-                    ])
+                    ->options(static fn (): array => static::yearFilterOptions())
                     ->default((string) now()->year),
                 SelectFilter::make('leave_type_id')
                     ->label(__('hrppn.resources.leave_entitlement.fields.leave_type'))
@@ -194,6 +197,33 @@ class LeaveEntitlementResource extends Resource
                     ->getOptionLabelFromRecordUsing(fn (LeaveType $record): string => $record->localized_name),
             ])
             ->recordActions([
+                Action::make('history')
+                    ->label(__('hrppn.resources.leave_entitlement.actions.history'))
+                    ->icon('heroicon-o-list-bullet')
+                    ->color('info')
+                    ->modalHeading(fn (LeaveEntitlement $record): string => "{$record->employment->employee->full_name} — {$record->leaveType->localized_name} ({$record->year})")
+                    ->modalWidth(Width::FourExtraLarge)
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel(__('hrppn.resources.claim.actions.close'))
+                    ->modalContent(function (LeaveEntitlement $record): View {
+                        $record->loadMissing(['employment.employee', 'leaveType', 'adjustments.adjuster']);
+
+                        $applications = LeaveApplication::query()
+                            ->withoutGlobalScope('branch')
+                            ->with('reviewer')
+                            ->where('employment_id', $record->employment_id)
+                            ->where('leave_type_id', $record->leave_type_id)
+                            ->whereBetween('start_date', ["{$record->year}-01-01", "{$record->year}-12-31"])
+                            ->orderByDesc('start_date')
+                            ->get();
+
+                        return view('filament.leave-entitlements.partials.history-modal', [
+                            'entitlement' => $record,
+                            'applications' => $applications,
+                            'adjustments' => $record->adjustments,
+                        ]);
+                    }),
+
                 Action::make('adjust')
                     ->label(__('hrppn.resources.leave_entitlement.actions.adjust'))
                     ->icon('heroicon-o-calendar-days')
@@ -402,6 +432,37 @@ class LeaveEntitlementResource extends Resource
             $end,
             $isHalfDay,
         );
+    }
+
+    /**
+     * @return array<int|string, string>
+     */
+    public static function yearFilterOptions(): array
+    {
+        $currentYear = (int) now()->year;
+        $existingYears = LeaveEntitlement::query()
+            ->distinct()
+            ->pluck('year')
+            ->map(static fn (mixed $year): int => (int) $year)
+            ->all();
+
+        $years = collect([
+            $currentYear - 2,
+            $currentYear - 1,
+            $currentYear,
+            $currentYear + 1,
+            ...$existingYears,
+        ])
+            ->unique()
+            ->sortDesc()
+            ->values();
+
+        $options = [];
+        foreach ($years as $year) {
+            $options[(string) $year] = (string) $year;
+        }
+
+        return $options;
     }
 
     public static function getPages(): array

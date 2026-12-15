@@ -619,6 +619,11 @@ class EmploymentResource extends Resource
                 ImageColumn::make('employee.photo_path')
                     ->label(__('hrppn.resources.employment.fields.photo'))
                     ->disk('public')
+                    ->getStateUsing(function (Employment $record): ?string {
+                        $record->employee->ensurePhotoExistsOnDisk();
+
+                        return $record->employee->photo_path;
+                    })
                     ->square()
                     ->imageSize(40)
                     ->toggleable(),

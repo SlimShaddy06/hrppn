@@ -189,6 +189,7 @@ trait InteractsWithStaffProfile
         /** @var Employment $record */
         $record = $this->record;
         $employee = $record->employee;
+        $employee->ensurePhotoExistsOnDisk();
         $canViewSensitive = ! $maskSensitive || EmploymentResource::canViewUnmaskedSensitiveData();
 
         [$fallbackFirst, $fallbackLast] = Employee::splitFullName($employee->full_name);
@@ -281,14 +282,14 @@ trait InteractsWithStaffProfile
             ->columns(1)
             ->gap(false)
             ->components([
-                $this->buildPersonalSection()->columnSpanFull(),
-                $this->buildEmploymentSection()->columnSpanFull(),
-                $this->buildContactSection()->columnSpanFull(),
-                $this->buildCompensationSection()->columnSpanFull(),
-                $this->buildLeavePolicySection()->columnSpanFull(),
-                $this->buildClaimPolicySection()->columnSpanFull(),
-                $this->buildTimeoffPolicySection()->columnSpanFull(),
-                $this->buildAppSettingSection()->columnSpanFull(),
+                $this->buildPersonalSection()->columnSpanFull()->gap(),
+                $this->buildEmploymentSection()->columnSpanFull()->gap(),
+                $this->buildContactSection()->columnSpanFull()->gap(),
+                $this->buildCompensationSection()->columnSpanFull()->gap(),
+                $this->buildLeavePolicySection()->columnSpanFull()->gap(),
+                $this->buildClaimPolicySection()->columnSpanFull()->gap(),
+                $this->buildTimeoffPolicySection()->columnSpanFull()->gap(),
+                $this->buildAppSettingSection()->columnSpanFull()->gap(),
             ]);
     }
 

@@ -177,6 +177,19 @@ it('resizes, center-crops to square, and compresses oversized staff photos autom
     expect($dimensions)->toBeArray();
     expect($dimensions[0])->toBe(600);
     expect($dimensions[1])->toBe(600);
+
+    // Simulate ephemeral container wipe (e.g. Railway redeploy) and verify DB-backed self-healing restore
+    $freshEmployee = $employment->employee->fresh();
+    expect($freshEmployee?->photo_data)->not->toBeNull();
+
+    Storage::disk('public')->delete($savedPath);
+    Storage::disk('public')->assertMissing($savedPath);
+
+    $this->actingAs($hrPpn)
+        ->get('/storage/'.$savedPath)
+        ->assertOk();
+
+    Storage::disk('public')->assertExists($savedPath);
 });
 
 it('registers a new staff member and optional login account through the popup modal on ListEmployments', function (): void {
@@ -324,7 +337,8 @@ it('renders staff profile sections full width inside the right card without half
         $html = $response->getContent();
         expect($html)->toContain('--cols-default: repeat(1, minmax(0, 1fr))');
         expect($html)->not->toContain('--cols-lg: repeat(2, minmax(0, 1fr))');
-        expect(preg_match('/<div[^>]*--cols-default:\s*repeat\(1,\s*minmax\(0,\s*1fr\)\)[^>]*fi-sc-has-gap/', $html))->toBe(0);
+        expect(preg_match('/<div[^>]*x-data="filamentSchema\([^"]*"[^>]*class="[^"]*\bfi-sc-has-gap\b/', $html))->toBe(0);
+        expect(preg_match('/<div[^>]*class="[^"]*\bfi-sc-has-gap\b[^"]*"[^>]*style="[^"]*--cols-sm:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/', $html))->toBe(1);
 
         $photoPos = strpos($html, 'hrppn-square-photo-upload');
         $firstNamePos = strpos($html, 'employee_data.first_name');

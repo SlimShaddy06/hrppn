@@ -9,12 +9,17 @@ use App\Filament\Resources\LeaveEntitlements\LeaveEntitlementResource;
 use App\Models\Branch;
 use App\Models\Employment;
 use App\Models\LeaveEntitlement;
+use App\Models\LeaveType;
 use App\Services\Leave\LeaveEntitlementService;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Database\Eloquent\Builder;
 
 class ListLeaveEntitlements extends ListRecords
@@ -26,7 +31,8 @@ class ListLeaveEntitlements extends ListRecords
      */
     public function getTabs(): array
     {
-        $year = (int) now()->year;
+        $yearValue = $this->tableFilters['year']['value'] ?? null;
+        $year = is_numeric($yearValue) ? (int) $yearValue : (int) now()->year;
 
         $counts = LeaveEntitlement::query()
             ->join('leave_types', 'leave_types.id', '=', 'leave_entitlements.leave_type_id')
@@ -61,25 +67,69 @@ class ListLeaveEntitlements extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('initialize_year')
-                ->label(__('hrppn.resources.leave_entitlement.actions.initialize_year'))
-                ->icon('heroicon-o-sparkles')
+            Action::make('create_manual')
+                ->label(__('hrppn.resources.leave_entitlement.actions.create_manual'))
+                ->icon('heroicon-o-plus-circle')
                 ->color('primary')
-                ->requiresConfirmation()
-                ->action(function (): void {
-                    $service = app(LeaveEntitlementService::class);
-                    $year = (int) now()->year;
-                    $employments = Employment::query()
-                        ->where('is_archived', false)
-                        ->where('status', EmploymentStatus::Active->value)
-                        ->get();
+                ->schema([
+                    Select::make('employment_id')
+                        ->label(__('hrppn.resources.leave_entitlement.fields.employee'))
+                        ->options(fn (): array => Employment::query()
+                            ->with('employee')
+                            ->where('is_archived', false)
+                            ->where('status', EmploymentStatus::Active->value)
+                            ->orderBy('staff_no')
+                            ->get()
+                            ->mapWithKeys(fn (Employment $emp): array => [$emp->getKey() => "{$emp->staff_no} — {$emp->employee->full_name}"])
+                            ->all())
+                        ->searchable()
+                        ->required(),
 
-                    foreach ($employments as $employment) {
-                        $service->ensureYearEntitlements($employment, $year);
-                    }
+                    Select::make('leave_type_id')
+                        ->label(__('hrppn.resources.leave_entitlement.fields.leave_type'))
+                        ->options(fn (): array => LeaveType::query()
+                            ->where('is_active', true)
+                            ->orderBy('id')
+                            ->get()
+                            ->mapWithKeys(fn (LeaveType $type): array => [$type->getKey() => $type->localized_name])
+                            ->all())
+                        ->searchable()
+                        ->required(),
+
+                    Select::make('year')
+                        ->label(__('hrppn.resources.leave_entitlement.fields.year'))
+                        ->options(LeaveEntitlementResource::yearFilterOptions())
+                        ->default((string) now()->year)
+                        ->required(),
+
+                    TextInput::make('entitled_days')
+                        ->label(__('hrppn.resources.leave_entitlement.fields.entitled_days'))
+                        ->numeric()
+                        ->minValue(0)
+                        ->step(0.5)
+                        ->required(),
+                ])
+                ->action(function (array $data): void {
+                    /** @var Employment $employment */
+                    $employment = Employment::query()->findOrFail((int) $data['employment_id']);
+                    $leaveTypeId = (int) $data['leave_type_id'];
+                    $year = (int) $data['year'];
+                    $entitledDays = round((float) $data['entitled_days'], 1);
+
+                    LeaveEntitlement::query()->updateOrCreate(
+                        [
+                            'branch_id' => $employment->branch_id,
+                            'employment_id' => $employment->getKey(),
+                            'leave_type_id' => $leaveTypeId,
+                            'year' => $year,
+                        ],
+                        [
+                            'entitled_days' => $entitledDays,
+                        ],
+                    );
 
                     Notification::make()
-                        ->title(__('hrppn.resources.leave_entitlement.actions.initialized_notice'))
+                        ->title(__('hrppn.resources.leave_entitlement.actions.manual_saved_notice'))
                         ->success()
                         ->send();
                 }),
@@ -88,16 +138,45 @@ class ListLeaveEntitlements extends ListRecords
                 ->label(__('hrppn.resources.leave_entitlement.actions.carry_forward'))
                 ->icon('heroicon-o-arrow-right-circle')
                 ->color('warning')
-                ->requiresConfirmation()
-                ->action(function (): void {
+                ->modalDescription(__('hrppn.resources.leave_entitlement.actions.carry_forward_desc'))
+                ->schema(function (): array {
+                    $defaultFrom = now()->month === 1 ? (int) now()->year - 1 : (int) now()->year;
+
+                    return [
+                        Select::make('from_year')
+                            ->label(__('hrppn.resources.leave_entitlement.fields.from_year'))
+                            ->options(LeaveEntitlementResource::yearFilterOptions())
+                            ->default((string) $defaultFrom)
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function (?string $state, Set $set): void {
+                                if (is_numeric($state)) {
+                                    $set('to_year', (string) ((int) $state + 1));
+                                }
+                            }),
+
+                        Select::make('to_year')
+                            ->label(__('hrppn.resources.leave_entitlement.fields.to_year'))
+                            ->options(function (Get $get): array {
+                                $from = is_numeric($get('from_year')) ? (int) $get('from_year') : (int) now()->year;
+                                $to = $from + 1;
+
+                                return LeaveEntitlementResource::yearFilterOptions() + [(string) $to => (string) $to];
+                            })
+                            ->default((string) ($defaultFrom + 1))
+                            ->required(),
+                    ];
+                })
+                ->action(function (array $data): void {
                     /** @var Branch|null $branch */
                     $branch = Filament::getTenant();
                     if ($branch === null) {
                         return;
                     }
 
-                    $year = (int) now()->year;
-                    $count = app(LeaveEntitlementService::class)->carryForwardYearEnd($branch, $year, $year + 1);
+                    $fromYear = (int) ($data['from_year'] ?? now()->year);
+                    $toYear = (int) ($data['to_year'] ?? ($fromYear + 1));
+                    $count = app(LeaveEntitlementService::class)->carryForwardYearEnd($branch, $fromYear, $toYear);
 
                     Notification::make()
                         ->title(__('hrppn.resources.leave_entitlement.actions.carried_forward_notice', ['count' => $count]))

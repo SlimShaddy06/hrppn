@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -49,6 +50,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string|null $phone
  * @property string|null $personal_email
  * @property string|null $photo_path
+ * @property string|null $photo_data
  * @property string|null $epf_no
  * @property string|null $socso_no
  * @property string|null $income_tax_no
@@ -116,6 +118,7 @@ class Employee extends Model
         'passport_no',
         'income_tax_no',
         'bank_account_no',
+        'photo_data',
     ];
 
     /**
@@ -180,7 +183,36 @@ class Employee extends Model
             } else {
                 $employee->ic_no_hash = null;
             }
+
+            if ($employee->isDirty('photo_path')) {
+                $photoPath = $employee->photo_path;
+                if (blank($photoPath)) {
+                    $employee->photo_data = null;
+                } elseif (Storage::disk('public')->exists((string) $photoPath)) {
+                    $bytes = Storage::disk('public')->get((string) $photoPath);
+                    if (is_string($bytes) && $bytes !== '' && strlen($bytes) <= 524288) {
+                        $employee->photo_data = base64_encode($bytes);
+                    }
+                }
+            }
         });
+    }
+
+    public function ensurePhotoExistsOnDisk(): void
+    {
+        if (blank($this->photo_path) || blank($this->photo_data)) {
+            return;
+        }
+
+        $disk = Storage::disk('public');
+        if ($disk->exists((string) $this->photo_path)) {
+            return;
+        }
+
+        $bytes = base64_decode((string) $this->photo_data, true);
+        if (is_string($bytes) && $bytes !== '') {
+            $disk->put((string) $this->photo_path, $bytes, 'public');
+        }
     }
 
     public function getActivitylogOptions(): LogOptions

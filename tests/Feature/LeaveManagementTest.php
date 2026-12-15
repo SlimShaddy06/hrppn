@@ -6,6 +6,7 @@ use App\Enums\EmploymentStatus;
 use App\Enums\Gender;
 use App\Enums\LeaveStatus;
 use App\Enums\PayrollStatus;
+use App\Filament\Resources\LeaveEntitlements\LeaveEntitlementResource;
 use App\Filament\Resources\LeaveEntitlements\Pages\ListLeaveEntitlements;
 use App\Filament\Resources\MyLeaves\Pages\ListMyLeaves;
 use App\Models\Branch;
@@ -466,4 +467,59 @@ it('lets HR admin record staff leave or replacement days using date pickers and 
     expect($audit)->not->toBeNull();
     expect($audit?->adjusted_days)->toBe(1.0);
     expect($audit?->reason)->toContain('Kerja lebih masa program PPK');
+
+    // 3. Clicking View Records shows when the staff took leave, why, status, and adjustments
+    $historyLivewire = Livewire::test(ListLeaveEntitlements::class)
+        ->assertTableActionVisible('history', $entitlement)
+        ->mountTableAction('history', $entitlement);
+
+    $modalHtml = $historyLivewire->instance()->getMountedAction()?->getModalContent()?->render() ?? '';
+    expect($modalHtml)
+        ->toContain($sunday->format('d/m/Y'))
+        ->toContain($monday->format('d/m/Y'))
+        ->toContain('Cuti balik kampung bersama keluarga')
+        ->toContain('Kerja lebih masa program PPK');
+
+    // 4. Previous year filter and year-end carry forward header action work cleanly
+    $prevYear = $year - 1;
+    app(LeaveEntitlementService::class)->ensureYearEntitlements($employment, $prevYear);
+    $prevEnt = LeaveEntitlement::query()
+        ->where('employment_id', $employment->getKey())
+        ->where('leave_type_id', $annual->getKey())
+        ->where('year', $prevYear)
+        ->firstOrFail();
+
+    expect(LeaveEntitlementResource::yearFilterOptions())->toHaveKey((string) $prevYear);
+
+    Livewire::test(ListLeaveEntitlements::class)
+        ->filterTable('year', (string) $prevYear)
+        ->assertCanSeeTableRecords([$prevEnt])
+        ->assertCanNotSeeTableRecords([$entitlement])
+        ->callAction('carry_forward', data: [
+            'from_year' => (string) $year,
+            'to_year' => (string) ($year + 1),
+        ])
+        ->assertHasNoActionErrors();
+
+    $nextYearEnt = LeaveEntitlement::query()
+        ->where('employment_id', $employment->getKey())
+        ->where('leave_type_id', $annual->getKey())
+        ->where('year', $year + 1)
+        ->first();
+
+    expect($nextYearEnt)->not->toBeNull();
+    expect($nextYearEnt?->carried_forward_days)->toBe(5.0);
+
+    // 5. Auto initialize_year button is hidden; manual entitlement entry works cleanly
+    Livewire::test(ListLeaveEntitlements::class)
+        ->assertActionDoesNotExist('initialize_year')
+        ->callAction('create_manual', data: [
+            'employment_id' => $employment->getKey(),
+            'leave_type_id' => $annual->getKey(),
+            'year' => (string) ($year + 1),
+            'entitled_days' => '18',
+        ])
+        ->assertHasNoActionErrors();
+
+    expect($nextYearEnt->fresh()?->entitled_days)->toBe(18.0);
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\ClaimReceiptController;
 use App\Http\Controllers\EmployeeDocumentController;
+use App\Http\Controllers\EmployeePhotoController;
 use App\Http\Controllers\LeaveDocumentController;
 use App\Http\Controllers\LetterDownloadController;
 use App\Http\Controllers\LocaleController;
@@ -84,3 +85,8 @@ Route::get('/claim-items/{claimItem}/receipt', [ClaimReceiptController::class, '
 Route::get('/letters/{letter}/download', [LetterDownloadController::class, 'download'])
     ->middleware(['web', 'auth', 'signed'])
     ->name('letters.download');
+
+Route::get('/storage/employee-photos/{filename}', [EmployeePhotoController::class, 'show'])
+    ->where('filename', '[A-Za-z0-9._-]+')
+    ->middleware(['web', 'auth'])
+    ->name('employee-photos.fallback');
