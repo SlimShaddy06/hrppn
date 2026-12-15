@@ -7,11 +7,15 @@ use App\Enums\SystemRole;
 use App\Filament\Pages\MyAttendance;
 use App\Filament\Pages\MyProfile;
 use App\Filament\Resources\Employments\Pages\EditEmployment;
+use App\Filament\Resources\Employments\Pages\ListEmployments;
 use App\Filament\Resources\Employments\Pages\ViewEmployment;
 use App\Filament\Resources\MyClaims\MyClaimResource;
 use App\Filament\Resources\MyPayslips\MyPayslipResource;
 use App\Models\Branch;
+use App\Models\Department;
 use App\Models\Employment;
+use App\Models\EmploymentType;
+use App\Models\Position;
 use App\Models\User;
 use App\Support\BranchContext;
 use Filament\Facades\Filament;
@@ -169,4 +173,65 @@ it('resizes, center-crops to square, and compresses oversized staff photos autom
     expect($dimensions)->toBeArray();
     expect($dimensions[0])->toBe(600);
     expect($dimensions[1])->toBe(600);
+});
+
+it('registers a new staff member and optional login account through the popup modal on ListEmployments', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    $this->actingAs($besutAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    /** @var Department $department */
+    $department = Department::query()->firstOrFail();
+    /** @var Position $position */
+    $position = Position::query()->firstOrFail();
+    /** @var EmploymentType $employmentType */
+    $employmentType = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    Livewire::test(ListEmployments::class)
+        ->callAction('addStaff', data: [
+            'full_name' => 'Muhammad Amin bin Salleh',
+            'ic_no' => '950819-11-5331',
+            'phone' => '019-7778899',
+            'staff_no' => '',
+            'department_id' => $department->getKey(),
+            'position_id' => $position->getKey(),
+            'employment_type_id' => $employmentType->getKey(),
+            'joined_at' => '2026-12-15',
+            'current_basic_salary_rm' => '3100.00',
+            'status' => 'active',
+            'create_login_account' => true,
+            'email' => 'amin.besut@ppn.test',
+            'role_name' => SystemRole::Staff->value,
+            'password' => 'AminBesut@2026!',
+            'password_confirmation' => 'AminBesut@2026!',
+        ])
+        ->assertHasNoActionErrors();
+
+    /** @var Employment $created */
+    $created = Employment::query()
+        ->whereHas('employee', fn ($q) => $q->where('full_name', 'Muhammad Amin bin Salleh'))
+        ->firstOrFail();
+
+    expect($created->staff_no)->toStartWith('PPKBESUT-');
+    expect($created->current_basic_salary_sen)->toBe(310000);
+    expect($created->employee->user?->email)->toBe('amin.besut@ppn.test');
+
+    /** @var User $newStaffUser */
+    $newStaffUser = $created->employee->user;
+    $this->actingAs($newStaffUser);
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    $this->get(MyPayslipResource::getUrl('index', ['tenant' => $besut]))->assertOk();
+    $this->get(MyClaimResource::getUrl('index', ['tenant' => $besut]))->assertOk();
+    $this->get(MyAttendance::getUrl(['tenant' => $besut]))->assertOk();
 });

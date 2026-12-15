@@ -8,6 +8,7 @@ use App\Actions\Employee\BulkAnnualIncrementAction;
 use App\Enums\CalculationType;
 use App\Enums\EmploymentStatus;
 use App\Exports\EmployeeTemplateExport;
+use App\Filament\Resources\Employments\Actions\AddStaffModalAction;
 use App\Filament\Resources\Employments\EmploymentResource;
 use App\Imports\EmployeesImport;
 use App\Models\Branch;
@@ -15,7 +16,6 @@ use App\Models\Employment;
 use App\Support\MoneyHelper;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
-use Filament\Actions\CreateAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -177,7 +177,7 @@ class ListEmployments extends ListRecords
                         ->send();
                 }),
 
-            CreateAction::make(),
+            AddStaffModalAction::make(),
         ];
     }
 }
