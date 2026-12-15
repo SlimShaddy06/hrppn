@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Models\ClaimItem;
 use App\Models\User;
 use App\Support\BranchContext;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -15,7 +16,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ClaimReceiptController extends Controller
 {
-    public function download(int $claimItem): StreamedResponse
+    public function download(Request $request, int $claimItem): StreamedResponse
     {
         app(BranchContext::class)->clear();
 
@@ -37,6 +38,10 @@ class ClaimReceiptController extends Controller
 
         if ($item->receipt_path === null || ! Storage::disk($item->receipt_disk)->exists($item->receipt_path)) {
             abort(404);
+        }
+
+        if ($request->boolean('inline')) {
+            return Storage::disk($item->receipt_disk)->response($item->receipt_path);
         }
 
         return Storage::disk($item->receipt_disk)->download($item->receipt_path);

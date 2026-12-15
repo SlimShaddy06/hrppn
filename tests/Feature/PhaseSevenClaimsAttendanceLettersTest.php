@@ -6,6 +6,8 @@ use App\Enums\AttendanceStatus;
 use App\Enums\ClaimStatus;
 use App\Enums\EmploymentStatus;
 use App\Enums\PayrollStatus;
+use App\Enums\SystemRole;
+use App\Filament\Resources\MyClaims\Pages\CreateMyClaim;
 use App\Models\Branch;
 use App\Models\Claim;
 use App\Models\ClaimType;
@@ -22,10 +24,15 @@ use App\Services\Claim\ClaimService;
 use App\Services\Letter\LetterGeneratorService;
 use App\Services\Payroll\PayrollRunnerService;
 use App\Support\BranchContext;
+use App\Support\ClaimReceiptOptimizer;
 use Carbon\CarbonImmutable;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Livewire\Livewire;
+use Spatie\Permission\PermissionRegistrar;
 
 uses(RefreshDatabase::class);
 
@@ -231,4 +238,141 @@ it('generates bilingual PDF letters from templates, attaches to personnel file, 
 
     session()->flush();
     $this->actingAs($kemamanAdmin)->get($signedUrl)->assertForbidden();
+});
+
+it('optimizes claim receipt uploads, displays receipt controls in claim tables, and authorizes inline viewing and downloading', function (): void {
+    Storage::fake('private');
+
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    /** @var User $kemamanAdmin */
+    $kemamanAdmin = User::query()->where('email', 'admin.kmn@ppn.test')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+
+    /** @var Employment $staffEmployment */
+    $staffEmployment = Employment::query()->whereHas('employee', fn ($q) => $q->where('user_id', $staffUser->getKey()))->firstOrFail();
+    /** @var ClaimType $mealType */
+    $mealType = ClaimType::query()->where('code', 'MEAL')->firstOrFail();
+
+    // Assign a non-admin supervisor user in Besut to verify receipt access on supervisor approvals
+    $supervisorUser = User::query()->create([
+        'name' => 'Penyelia Besut',
+        'email' => 'penyelia.bst@ppn.test',
+        'password' => 'password',
+        'is_active' => true,
+    ]);
+    $supervisorUser->branches()->attach($besut->getKey());
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+    $supervisorUser->assignRole(SystemRole::Staff->value);
+    $supervisorEmployee = Employee::query()->create([
+        'user_id' => $supervisorUser->getKey(),
+        'full_name' => 'Penyelia Besut',
+        'ic_no' => '880101-11-5555',
+    ]);
+    $supervisorEmployment = Employment::query()->create([
+        'employee_id' => $supervisorEmployee->getKey(),
+        'staff_no' => 'PPKBESUT-SUP-01',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2025-01-01',
+        'current_basic_salary_sen' => 450000,
+        'status' => EmploymentStatus::Active,
+    ]);
+    $staffEmployment->update(['supervisor_employment_id' => $supervisorEmployment->getKey()]);
+
+    // 1. Large image upload via CreateMyClaim form should be required when Meal requires receipt & resized to <= 1600px JPEG on private disk
+    $this->actingAs($staffUser);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    $imageUpload = UploadedFile::fake()->image('resit-telefon.png', 2400, 1800);
+
+    Livewire::test(CreateMyClaim::class)
+        ->fillForm([
+            'title' => 'Makan Mesyuarat Dengan Resit',
+            'claim_month' => 11,
+            'claim_year' => 2027,
+            'pay_with_payroll' => true,
+            'items' => [
+                [
+                    'claim_type_id' => $mealType->getKey(),
+                    'expense_date' => '2027-11-02',
+                    'description' => 'Resit kedai makan',
+                    'amount_rm' => '45.00',
+                    'receipt_path' => [$imageUpload],
+                ],
+            ],
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    /** @var Claim $claim */
+    $claim = Claim::query()->where('title', 'Makan Mesyuarat Dengan Resit')->firstOrFail();
+    $claimItem = $claim->items()->firstOrFail();
+    $storedImagePath = (string) $claimItem->receipt_path;
+
+    expect($storedImagePath)->toStartWith('claim-receipts/')->toEndWith('.jpg');
+    Storage::disk('private')->assertExists($storedImagePath);
+
+    $optimizedInfo = getimagesizefromstring((string) Storage::disk('private')->get($storedImagePath));
+    expect($optimizedInfo)->not->toBeFalse();
+    expect($optimizedInfo[0])->toBe(1600);
+    expect($optimizedInfo[1])->toBe(1200);
+
+    // Missing receipt when ClaimType requires_receipt fails form validation
+    Livewire::test(CreateMyClaim::class)
+        ->fillForm([
+            'title' => 'Makan Tanpa Resit',
+            'claim_month' => 11,
+            'claim_year' => 2027,
+            'items' => [
+                [
+                    'claim_type_id' => $mealType->getKey(),
+                    'expense_date' => '2027-11-03',
+                    'description' => 'Tiada resit',
+                    'amount_rm' => '20.00',
+                ],
+            ],
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['items.0.receipt_path']);
+
+    expect(Claim::query()->where('title', 'Makan Tanpa Resit')->exists())->toBeFalse();
+
+    // PDF upload should be kept untouched on private disk
+    $pdfUpload = UploadedFile::fake()->createWithContent('resit-rasmi.pdf', "%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF");
+    $storedPdfPath = ClaimReceiptOptimizer::storeUploadedFile($pdfUpload);
+    expect($storedPdfPath)->not->toBeNull()->toStartWith('claim-receipts/');
+    Storage::disk('private')->assertExists((string) $storedPdfPath);
+
+    $downloadUrl = URL::temporarySignedRoute('claims.receipt', now()->addMinutes(10), ['claimItem' => $claimItem->getKey()]);
+    $inlineUrl = URL::temporarySignedRoute('claims.receipt', now()->addMinutes(10), ['claimItem' => $claimItem->getKey(), 'inline' => 1]);
+
+    // Staff owner can view/download + see receipt count in My Claims
+    $this->actingAs($staffUser)->get($downloadUrl)->assertOk();
+    $this->actingAs($staffUser)->get($inlineUrl)->assertOk();
+    $this->actingAs($staffUser)->get("/admin/{$besut->code}/my-claims")->assertOk()->assertSee('1 / 1');
+
+    // Same-branch admin can inspect claim receipt and see receipt count in Claims Management
+    session()->flush();
+    $this->actingAs($besutAdmin)->get($downloadUrl)->assertOk();
+    $this->actingAs($besutAdmin)->get($inlineUrl)->assertOk();
+    $this->actingAs($besutAdmin)->get("/admin/{$besut->code}/claims")->assertOk()->assertSee('1 / 1');
+
+    // Assigned supervisor can view receipt & see receipt button on supervisor approvals page
+    session()->flush();
+    $this->actingAs($supervisorUser)->get($inlineUrl)->assertOk();
+    $this->actingAs($supervisorUser)->get("/admin/{$besut->code}/supervisor-approvals")->assertOk()->assertSee($claim->claim_no);
+
+    // Other branch admin cannot access receipt
+    session()->flush();
+    $this->actingAs($kemamanAdmin)->get($downloadUrl)->assertForbidden();
 });

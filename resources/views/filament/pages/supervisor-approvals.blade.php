@@ -96,6 +96,7 @@
                                 <th class="py-2 pr-4">{{ __('hrppn.resources.claim.fields.employee') }}</th>
                                 <th class="py-2 pr-4">{{ __('hrppn.resources.claim.fields.title') }}</th>
                                 <th class="py-2 pr-4">{{ __('hrppn.resources.claim.fields.total_amount') }}</th>
+                                <th class="py-2 pr-4">{{ __('hrppn.resources.claim.fields.receipts') }}</th>
                                 <th class="py-2 text-right">{{ __('hrppn.common.actions') }}</th>
                             </tr>
                         </thead>
@@ -106,6 +107,34 @@
                                     <td class="py-2.5 pr-4">{{ $claim->employee->full_name }}</td>
                                     <td class="py-2.5 pr-4">{{ $claim->title }}</td>
                                     <td class="py-2.5 pr-4 font-semibold">{{ \App\Support\MoneyHelper::formatCents($claim->total_amount_sen) }}</td>
+                                    <td class="py-2.5 pr-4">
+                                        @php
+                                            $receiptLinks = $claim->items
+                                                ->filter(fn ($item) => $item->receipt_path !== null)
+                                                ->values();
+                                        @endphp
+                                        @if ($receiptLinks->isEmpty())
+                                            <span class="text-xs text-gray-400">{{ __('hrppn.common.none') }}</span>
+                                        @else
+                                            <div class="flex flex-wrap gap-1.5">
+                                                @foreach ($receiptLinks as $idx => $item)
+                                                    @php
+                                                        $meta = \App\Filament\Resources\Claims\Support\ClaimItemsModalAction::receiptMeta($item);
+                                                    @endphp
+                                                    @if ($meta !== null)
+                                                        <a
+                                                            href="{{ $meta['inline'] }}"
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            class="inline-flex items-center rounded-md border border-primary-300 bg-primary-50 px-2 py-0.5 text-xs font-medium text-primary-700 hover:bg-primary-100 dark:border-primary-700 dark:bg-primary-950/60 dark:text-primary-300"
+                                                        >
+                                                            {{ __('hrppn.resources.claim.actions.open_receipt') }} #{{ $idx + 1 }}
+                                                        </a>
+                                                    @endif
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                    </td>
                                     <td class="py-2.5 text-right whitespace-nowrap">
                                         <div class="inline-flex gap-1.5">
                                             <x-filament::button size="xs" color="success" wire:click="approveClaim({{ $claim->id }})">

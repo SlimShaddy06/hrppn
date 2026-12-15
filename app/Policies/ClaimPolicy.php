@@ -35,7 +35,9 @@ class ClaimPolicy
             return $this->sameBranch($user, $claim->branch_id);
         }
 
-        return false;
+        $claim->loadMissing('employment');
+
+        return $this->sameBranch($user, $claim->branch_id) && $claim->employment->isSupervisedByUser($user);
     }
 
     public function create(User $user): bool

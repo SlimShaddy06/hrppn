@@ -253,7 +253,7 @@ class SupervisorApprovals extends Page
 
         $pendingClaims = $subIds->isNotEmpty()
             ? Claim::query()
-                ->with(['employment', 'employee'])
+                ->with(['employment', 'employee', 'items.claimType'])
                 ->whereIn('employment_id', $subIds)
                 ->where('status', ClaimStatus::Pending->value)
                 ->orderBy('id')

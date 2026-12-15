@@ -7,6 +7,7 @@ namespace App\Filament\Resources\Claims;
 use App\Enums\ClaimStatus;
 use App\Enums\SystemRole;
 use App\Filament\Resources\Claims\Pages\ListClaims;
+use App\Filament\Resources\Claims\Support\ClaimItemsModalAction;
 use App\Models\Claim;
 use App\Models\User;
 use App\Services\Claim\ClaimService;
@@ -75,6 +76,7 @@ class ClaimResource extends Resource
     {
         return $table
             ->defaultSort('id', 'desc')
+            ->recordAction('view_items')
             ->columns([
                 TextColumn::make('claim_no')
                     ->label(__('hrppn.resources.claim.fields.claim_no'))
@@ -99,6 +101,8 @@ class ClaimResource extends Resource
                     ->badge()
                     ->color('primary'),
 
+                ClaimItemsModalAction::receiptCountColumn(),
+
                 IconColumn::make('pay_with_payroll')
                     ->label(__('hrppn.resources.claim.fields.pay_with_payroll'))
                     ->boolean(),
@@ -114,6 +118,7 @@ class ClaimResource extends Resource
                     ->options(ClaimStatus::options()),
             ])
             ->recordActions([
+                ClaimItemsModalAction::make(),
                 Action::make('approve')
                     ->label(__('hrppn.resources.claim.actions.approve'))
                     ->icon('heroicon-o-check-circle')

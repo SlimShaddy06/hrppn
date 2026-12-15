@@ -91,7 +91,7 @@ final class EmployeePhotoOptimizer
         return $path;
     }
 
-    private static function fixExifOrientation(GdImage $image, string $rawBytes): GdImage
+    public static function fixExifOrientation(GdImage $image, string $rawBytes): GdImage
     {
         if (! function_exists('exif_read_data')) {
             return $image;

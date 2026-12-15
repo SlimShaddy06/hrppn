@@ -6,6 +6,7 @@ namespace App\Filament\Resources\MyClaims;
 
 use App\Enums\ClaimStatus;
 use App\Enums\SystemRole;
+use App\Filament\Resources\Claims\Support\ClaimItemsModalAction;
 use App\Filament\Resources\MyClaims\Pages\CreateMyClaim;
 use App\Filament\Resources\MyClaims\Pages\ListMyClaims;
 use App\Models\Claim;
@@ -14,6 +15,7 @@ use App\Models\Employee;
 use App\Models\Employment;
 use App\Models\User;
 use App\Services\Claim\ClaimService;
+use App\Support\ClaimReceiptOptimizer;
 use App\Support\MoneyHelper;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -33,6 +35,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class MyClaimResource extends Resource
 {
@@ -118,12 +121,26 @@ class MyClaimResource extends Resource
         $employment = static::resolveActiveEmployment();
         $branchId = $employment->branch_id ?? 0;
 
-        $claimTypes = ClaimType::query()
+        $activeClaimTypes = ClaimType::query()
             ->withoutGlobalScope('branch')
             ->where('branch_id', $branchId)
             ->where('is_active', true)
-            ->get()
+            ->get();
+
+        $claimTypes = $activeClaimTypes
             ->mapWithKeys(fn (ClaimType $t): array => [$t->getKey() => $t->localized_name])
+            ->all();
+
+        $mileageTypeIds = $activeClaimTypes
+            ->where('is_mileage', true)
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+
+        $receiptRequiredTypeIds = $activeClaimTypes
+            ->where('requires_receipt', true)
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
             ->all();
 
         return $schema
@@ -184,13 +201,10 @@ class MyClaimResource extends Resource
                                     ->label(__('hrppn.resources.claim.fields.distance_km'))
                                     ->numeric()
                                     ->minValue(0.1)
-                                    ->visible(function (Get $get): bool {
+                                    ->visible(function (Get $get) use ($mileageTypeIds): bool {
                                         $typeId = (int) ($get('claim_type_id') ?? 0);
-                                        if ($typeId <= 0) {
-                                            return false;
-                                        }
 
-                                        return (bool) ClaimType::query()->withoutGlobalScope('branch')->whereKey($typeId)->value('is_mileage');
+                                        return $typeId > 0 && in_array($typeId, $mileageTypeIds, true);
                                     }),
 
                                 TextInput::make('amount_rm')
@@ -198,13 +212,10 @@ class MyClaimResource extends Resource
                                     ->numeric()
                                     ->minValue(0.01)
                                     ->prefix('RM')
-                                    ->visible(function (Get $get): bool {
+                                    ->visible(function (Get $get) use ($mileageTypeIds): bool {
                                         $typeId = (int) ($get('claim_type_id') ?? 0);
-                                        if ($typeId <= 0) {
-                                            return true;
-                                        }
 
-                                        return ! (bool) ClaimType::query()->withoutGlobalScope('branch')->whereKey($typeId)->value('is_mileage');
+                                        return $typeId <= 0 || ! in_array($typeId, $mileageTypeIds, true);
                                     }),
 
                                 FileUpload::make('receipt_path')
@@ -213,7 +224,24 @@ class MyClaimResource extends Resource
                                     ->directory('claim-receipts')
                                     ->visibility('private')
                                     ->acceptedFileTypes(['application/pdf', 'image/*'])
-                                    ->maxSize(5120)
+                                    ->maxSize(51200)
+                                    ->required(function (Get $get) use ($receiptRequiredTypeIds): bool {
+                                        $typeId = (int) ($get('claim_type_id') ?? 0);
+
+                                        return in_array($typeId, $receiptRequiredTypeIds, true);
+                                    })
+                                    ->helperText(function (Get $get) use ($receiptRequiredTypeIds): string {
+                                        $typeId = (int) ($get('claim_type_id') ?? 0);
+
+                                        if ($typeId > 0 && in_array($typeId, $receiptRequiredTypeIds, true)) {
+                                            return __('hrppn.resources.claim.hints.receipt_required');
+                                        }
+
+                                        return __('hrppn.resources.claim.hints.receipt_optional');
+                                    })
+                                    ->saveUploadedFileUsing(
+                                        fn (TemporaryUploadedFile $file): ?string => ClaimReceiptOptimizer::storeUploadedFile($file),
+                                    )
                                     ->columnSpanFull(),
                             ])
                             ->columnSpanFull(),
@@ -225,6 +253,7 @@ class MyClaimResource extends Resource
     {
         return $table
             ->defaultSort('id', 'desc')
+            ->recordAction('view_items')
             ->columns([
                 TextColumn::make('claim_no')->label(__('hrppn.resources.claim.fields.claim_no'))->searchable(),
                 TextColumn::make('title')->label(__('hrppn.resources.claim.fields.title'))->searchable(),
@@ -233,6 +262,7 @@ class MyClaimResource extends Resource
                     ->formatStateUsing(fn (int $state): string => MoneyHelper::formatCents($state))
                     ->badge()
                     ->color('primary'),
+                ClaimItemsModalAction::receiptCountColumn(),
                 TextColumn::make('status')
                     ->label(__('hrppn.resources.claim.fields.status'))
                     ->badge()
@@ -242,6 +272,7 @@ class MyClaimResource extends Resource
                     ->placeholder('-'),
             ])
             ->recordActions([
+                ClaimItemsModalAction::make(),
                 Action::make('cancel')
                     ->label(__('hrppn.resources.leave_application.actions.cancel'))
                     ->icon('heroicon-o-no-symbol')
