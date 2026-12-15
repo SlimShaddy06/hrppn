@@ -55,6 +55,7 @@
                                 <th class="py-2 pr-4">{{ __('hrppn.resources.overtime_request.fields.work_date') }}</th>
                                 <th class="py-2 pr-4">{{ __('hrppn.resources.overtime_request.fields.hours') }}</th>
                                 <th class="py-2 pr-4">{{ __('hrppn.resources.overtime_request.fields.amount') }}</th>
+                                <th class="py-2 pr-4">{{ __('hrppn.resources.overtime_request.fields.attachment') }}</th>
                                 <th class="py-2 text-right">{{ __('hrppn.common.actions') }}</th>
                             </tr>
                         </thead>
@@ -66,6 +67,23 @@
                                     <td class="py-2.5 pr-4">{{ $ot->work_date->format('d/m/Y') }}</td>
                                     <td class="py-2.5 pr-4">{{ number_format($ot->hours, 2) }}</td>
                                     <td class="py-2.5 pr-4 font-semibold">{{ \App\Support\MoneyHelper::formatCents($ot->calculated_amount_sen) }}</td>
+                                    <td class="py-2.5 pr-4">
+                                        @php
+                                            $attachmentUrl = $ot->attachmentSignedUrl();
+                                        @endphp
+                                        @if ($attachmentUrl !== null)
+                                            <a
+                                                href="{{ $attachmentUrl }}"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="inline-flex items-center rounded-md border border-primary-300 bg-primary-50 px-2 py-0.5 text-xs font-medium text-primary-700 hover:bg-primary-100 dark:border-primary-700 dark:bg-primary-950/60 dark:text-primary-300"
+                                            >
+                                                {{ __('hrppn.resources.overtime_request.actions.open_attachment') }}
+                                            </a>
+                                        @else
+                                            <span class="text-xs text-gray-400">-</span>
+                                        @endif
+                                    </td>
                                     <td class="py-2.5 text-right whitespace-nowrap">
                                         <div class="inline-flex gap-1.5">
                                             <x-filament::button size="xs" color="success" wire:click="approveOvertime({{ $ot->id }})">

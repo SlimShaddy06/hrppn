@@ -346,4 +346,13 @@ it('renders staff profile sections full width inside the right card without half
         expect($firstNamePos)->not->toBeFalse();
         expect($photoPos)->toBeLessThan((int) $firstNamePos);
     }
+
+    $listHtml = $this->actingAs($besutAdmin)
+        ->get("/admin/{$besut->code}/employments")
+        ->assertOk()
+        ->getContent();
+
+    expect($listHtml)
+        ->toContain('hrppn-table-avatar')
+        ->toContain('data:image/svg+xml');
 });

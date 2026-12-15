@@ -585,20 +585,95 @@
     margin-bottom: 1.25rem;
 }
 
+.hrppn-table-avatar {
+    border-radius: 0.6rem;
+    border: 1px solid #cbd5e1;
+    background-color: #ffffff;
+    padding: 2px;
+    object-fit: cover !important;
+    object-position: center 20% !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+tr:hover .hrppn-table-avatar {
+    transform: scale(1.04);
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.12);
+}
+
+.dark .hrppn-table-avatar {
+    border-color: rgba(255, 255, 255, 0.16);
+    background-color: #1e293b;
+}
+
 .hrppn-square-photo-upload {
-    width: 100%;
-    max-width: 14.5rem;
+    width: 10.75rem;
+    max-width: 10.75rem;
     margin-inline: 0 auto;
 }
 
 .hrppn-square-photo-upload .fi-fo-file-upload-input-ctn,
 .hrppn-square-photo-upload .filepond--root {
     margin-inline: 0 !important;
+    width: 10.75rem !important;
 }
 
-.hrppn-square-photo-upload .filepond--root,
+.hrppn-square-photo-upload .filepond--root {
+    min-height: 10.75rem !important;
+    padding: 0.35rem !important;
+    border-radius: 0.875rem !important;
+    border: 1px solid #cbd5e1 !important;
+    background-color: #ffffff !important;
+    box-shadow: 0 4px 12px -3px rgba(15, 23, 42, 0.08) !important;
+}
+
+.dark .hrppn-square-photo-upload .filepond--root {
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    background-color: #1e2532 !important;
+}
+
 .hrppn-square-photo-upload .filepond--panel-root {
-    border-radius: 0.75rem !important;
+    border-radius: 0.625rem !important;
+    background-color: #f8fafc !important;
+    border: 1.5px dashed #cbd5e1 !important;
+}
+
+.dark .hrppn-square-photo-upload .filepond--panel-root {
+    background-color: #252d3d !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+.hrppn-square-photo-upload .filepond--root:has(.filepond--item) .filepond--panel-root {
+    border-style: solid !important;
+    border-color: transparent !important;
+}
+
+.hrppn-square-photo-upload .filepond--drop-label {
+    min-height: 9.95rem !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+}
+
+.hrppn-square-photo-upload .filepond--list {
+    inset: 0.35rem !important;
+}
+
+.hrppn-square-photo-upload .filepond--item {
+    margin: 0 !important;
+    height: 100% !important;
+}
+
+.hrppn-square-photo-upload .filepond--image-preview-wrapper,
+.hrppn-square-photo-upload .filepond--image-preview {
+    border-radius: 0.625rem !important;
+    background-color: #f8fafc !important;
+}
+
+.hrppn-staff-form-readonly .hrppn-square-photo-upload .filepond--file-info,
+.hrppn-staff-form-readonly .hrppn-square-photo-upload .filepond--image-preview-overlay-idle {
+    opacity: 0 !important;
 }
 
 .fi-simple-main .fi-simple-header-heading {

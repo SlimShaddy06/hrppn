@@ -871,8 +871,12 @@ return [
                 'amount' => 'Amaun OT',
                 'estimated_pay' => 'Anggaran Bayaran OT',
                 'reason' => 'Sebab / Tugasan',
+                'attachment' => 'Lampiran Sokongan',
                 'status' => 'Status',
                 'decision_notes' => 'Catatan Keputusan',
+            ],
+            'hints' => [
+                'attachment' => 'Pilihan: muat naik memo arahan, rekod log atau gambar bukti (PDF / JPG / PNG, maks. 50MB; gambar dimampatkan automatik).',
             ],
             'messages' => [
                 'exceeds_salary_cap' => 'Melebihi had gaji kelayakan OT lalai',
@@ -880,6 +884,7 @@ return [
             'actions' => [
                 'approve' => 'Luluskan OT',
                 'reject' => 'Tolak OT',
+                'open_attachment' => 'Buka Fail',
                 'approved_notice' => 'Permohonan OT telah diluluskan.',
                 'rejected_notice' => 'Permohonan OT telah ditolak.',
             ],

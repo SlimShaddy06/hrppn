@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\URL;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -27,6 +28,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int $multiplier_bps
  * @property int $calculated_amount_sen
  * @property string $reason
+ * @property string|null $attachment_path
+ * @property string $attachment_disk
  * @property OvertimeStatus $status
  * @property int|null $reviewed_by
  * @property Carbon|null $reviewed_at
@@ -55,6 +58,8 @@ class OvertimeRequest extends Model
         'multiplier_bps',
         'calculated_amount_sen',
         'reason',
+        'attachment_path',
+        'attachment_disk',
         'status',
         'reviewed_by',
         'reviewed_at',
@@ -119,5 +124,23 @@ class OvertimeRequest extends Model
     public function payrollRun(): BelongsTo
     {
         return $this->belongsTo(PayrollRun::class);
+    }
+
+    public function attachmentSignedUrl(bool $inline = true): ?string
+    {
+        if (blank($this->attachment_path)) {
+            return null;
+        }
+
+        $params = ['overtimeRequest' => $this->getKey()];
+        if ($inline) {
+            $params['inline'] = 1;
+        }
+
+        return URL::temporarySignedRoute(
+            'overtime-requests.attachment',
+            now()->addMinutes(30),
+            $params,
+        );
     }
 }

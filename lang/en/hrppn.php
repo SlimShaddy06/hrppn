@@ -871,8 +871,12 @@ return [
                 'amount' => 'OT Amount',
                 'estimated_pay' => 'Estimated OT Pay',
                 'reason' => 'Reason / Work Details',
+                'attachment' => 'Supporting Attachment',
                 'status' => 'Status',
                 'decision_notes' => 'Decision Notes',
+            ],
+            'hints' => [
+                'attachment' => 'Optional: upload instruction memo, work log, or photo proof (PDF / JPG / PNG, max 50MB; images are automatically compressed).',
             ],
             'messages' => [
                 'exceeds_salary_cap' => 'Exceeds default OT basic salary cap',
@@ -880,6 +884,7 @@ return [
             'actions' => [
                 'approve' => 'Approve OT',
                 'reject' => 'Reject OT',
+                'open_attachment' => 'Open File',
                 'approved_notice' => 'Overtime request approved.',
                 'rejected_notice' => 'Overtime request rejected.',
             ],

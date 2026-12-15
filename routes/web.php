@@ -8,6 +8,7 @@ use App\Http\Controllers\EmployeePhotoController;
 use App\Http\Controllers\LeaveDocumentController;
 use App\Http\Controllers\LetterDownloadController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\OvertimeAttachmentController;
 use App\Http\Controllers\PayslipPrintController;
 use App\Http\Controllers\StaffAttachmentController;
 use Illuminate\Support\Facades\Route;
@@ -81,6 +82,10 @@ Route::get('/leave-applications/{application}/document', [LeaveDocumentControlle
 Route::get('/claim-items/{claimItem}/receipt', [ClaimReceiptController::class, 'download'])
     ->middleware(['web', 'auth', 'signed'])
     ->name('claims.receipt');
+
+Route::get('/overtime-requests/{overtimeRequest}/attachment', [OvertimeAttachmentController::class, 'download'])
+    ->middleware(['web', 'auth', 'signed'])
+    ->name('overtime-requests.attachment');
 
 Route::get('/letters/{letter}/download', [LetterDownloadController::class, 'download'])
     ->middleware(['web', 'auth', 'signed'])

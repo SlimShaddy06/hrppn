@@ -61,6 +61,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -183,7 +184,7 @@ class EmploymentResource extends Resource
                                             ->image()
                                             ->imageEditor()
                                             ->imageEditorAspectRatios(['1:1'])
-                                            ->imagePreviewHeight('220')
+                                            ->imagePreviewHeight('168')
                                             ->alignStart()
                                             ->maxSize(51200)
                                             ->extraAttributes(['class' => 'hrppn-square-photo-upload'])
@@ -624,8 +625,13 @@ class EmploymentResource extends Resource
 
                         return $record->employee->photo_path;
                     })
+                    ->defaultImageUrl(fn (Employment $record): string => self::buildInitialsAvatarDataUri($record->employee->full_name))
                     ->square()
-                    ->imageSize(40)
+                    ->imageSize(44)
+                    ->alignment(Alignment::Center)
+                    ->extraImgAttributes([
+                        'class' => 'hrppn-table-avatar',
+                    ])
                     ->toggleable(),
 
                 TextColumn::make('employee.full_name')
@@ -753,5 +759,24 @@ class EmploymentResource extends Resource
             SystemRole::HrPpn->value,
             SystemRole::BranchAdmin->value,
         ]);
+    }
+
+    protected static function buildInitialsAvatarDataUri(?string $fullName): string
+    {
+        $initials = collect(preg_split('/\s+/', trim((string) $fullName)) ?: [])
+            ->filter()
+            ->take(2)
+            ->map(fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1)))
+            ->implode('');
+
+        $label = $initials !== '' ? $initials : 'HR';
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88">'
+            .'<rect width="88" height="88" rx="14" fill="#eef4ff"/>'
+            .'<text x="44" y="51" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="30" font-weight="700" fill="#1d4ed8">'
+            .htmlspecialchars($label, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            .'</text>'
+            .'</svg>';
+
+        return 'data:image/svg+xml;charset=UTF-8,'.rawurlencode($svg);
     }
 }

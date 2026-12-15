@@ -40,7 +40,9 @@ final class EmployeePhotoOptimizer
         $cropSize = min($srcWidth, $srcHeight);
 
         $srcX = (int) floor(($srcWidth - $cropSize) / 2);
-        $srcY = (int) floor(($srcHeight - $cropSize) / 2);
+        $srcY = $srcHeight > $srcWidth
+            ? (int) floor(($srcHeight - $cropSize) * 0.2)
+            : (int) floor(($srcHeight - $cropSize) / 2);
         $targetSize = min(self::TARGET_SIZE, $cropSize);
 
         $canvas = imagecreatetruecolor($targetSize, $targetSize);

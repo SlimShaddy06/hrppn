@@ -40,6 +40,10 @@ class CreateOvertimeRequest extends CreateRecord
             'multiplier_bps' => $computed['multiplier_bps'],
             'calculated_amount_sen' => $computed['amount_sen'],
             'reason' => (string) $data['reason'],
+            'attachment_path' => isset($data['attachment_path']) && is_string($data['attachment_path']) && $data['attachment_path'] !== ''
+                ? $data['attachment_path']
+                : null,
+            'attachment_disk' => 'private',
             'status' => OvertimeStatus::Pending,
         ]);
     }

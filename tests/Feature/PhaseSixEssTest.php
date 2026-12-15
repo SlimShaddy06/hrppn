@@ -11,6 +11,7 @@ use App\Enums\Tp1Status;
 use App\Filament\Pages\MyProfile;
 use App\Filament\Pages\MyTp1;
 use App\Filament\Pages\SupervisorApprovals;
+use App\Filament\Resources\MyOvertimes\Pages\CreateMyOvertime;
 use App\Filament\Resources\MyOvertimes\Pages\ListMyOvertimes;
 use App\Models\Branch;
 use App\Models\Employee;
@@ -30,6 +31,8 @@ use App\Support\BranchContext;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -261,4 +264,100 @@ it('supports staff self-service overtime requests and supervisor/acting approval
     Livewire::test(SupervisorApprovals::class)
         ->call('approveOvertime', $otReq->getKey());
     expect($otReq->fresh()->status)->toBe(OvertimeStatus::Approved);
+});
+
+it('allows staff to upload a supporting attachment when applying for overtime in MyOvertimes', function (): void {
+    Storage::fake('private');
+
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
+    $staffUser->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    $staffEmployment = Employment::query()
+        ->withoutGlobalScope('branch')
+        ->where('branch_id', $besut->getKey())
+        ->whereHas('employee', fn ($q) => $q->where('user_id', $staffUser->getKey()))
+        ->firstOrFail();
+
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->firstOrFail();
+
+    $supervisorUser = User::query()->create([
+        'name' => 'OT Supervisor',
+        'email' => 'ot.supervisor@ppn.test',
+        'password' => 'Hrppn@2026!',
+        'locale' => 'ms',
+        'is_active' => true,
+        'app_authentication_secret' => 'JBSWY3DPEHPK3PXP',
+    ]);
+    $supervisorUser->branches()->attach($besut->getKey());
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+    $supervisorUser->assignRole('staff');
+
+    $supervisorEmployee = Employee::query()->create([
+        'branch_id' => $besut->getKey(),
+        'user_id' => $supervisorUser->getKey(),
+        'full_name' => 'OT Supervisor Besut',
+        'ic_no' => '860101-11-5666',
+    ]);
+    $supervisorEmployment = Employment::query()->create([
+        'branch_id' => $besut->getKey(),
+        'employee_id' => $supervisorEmployee->getKey(),
+        'staff_no' => 'PPKBESUT-SUP-OT',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2021-01-01',
+        'current_basic_salary_sen' => 400000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $staffEmployment->update(['supervisor_employment_id' => $supervisorEmployment->getKey()]);
+
+    /** @var User $outsiderUser */
+    $outsiderUser = User::query()->where('email', 'admin.ktg@ppn.test')->firstOrFail();
+    $outsiderUser->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    $this->actingAs($staffUser);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    $memoImage = UploadedFile::fake()->image('arahan-ot.png', 1800, 1200);
+
+    Livewire::test(CreateMyOvertime::class)
+        ->fillForm([
+            'work_date' => '2027-09-12',
+            'day_type' => OvertimeDayType::Normal->value,
+            'hours' => 3.5,
+            'reason' => 'Tugasan penyelenggaraan luar waktu pejabat',
+            'attachment_path' => $memoImage,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    /** @var OvertimeRequest $created */
+    $created = OvertimeRequest::query()
+        ->where('employment_id', $staffEmployment->getKey())
+        ->whereDate('work_date', '2027-09-12')
+        ->firstOrFail();
+
+    expect($created->attachment_path)->toStartWith('overtime-attachments/')->toEndWith('.jpg');
+    expect($created->attachment_disk)->toBe('private');
+    Storage::disk('private')->assertExists((string) $created->attachment_path);
+
+    $signedInlineUrl = $created->attachmentSignedUrl(true);
+    expect($signedInlineUrl)->not->toBeNull();
+
+    $this->actingAs($staffUser)
+        ->get((string) $signedInlineUrl)
+        ->assertOk();
+
+    $this->actingAs($supervisorUser)
+        ->get((string) $signedInlineUrl)
+        ->assertOk();
+
+    $this->actingAs($outsiderUser)
+        ->get((string) $signedInlineUrl)
+        ->assertForbidden();
 });

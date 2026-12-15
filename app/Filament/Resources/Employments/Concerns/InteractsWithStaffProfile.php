@@ -305,7 +305,7 @@ trait InteractsWithStaffProfile
                         ->image()
                         ->imageEditor()
                         ->imageEditorAspectRatios(['1:1'])
-                        ->imagePreviewHeight('180')
+                        ->imagePreviewHeight('168')
                         ->alignStart()
                         ->maxSize(51200)
                         ->columnSpanFull()

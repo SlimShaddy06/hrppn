@@ -9,6 +9,7 @@ use App\Enums\OvertimeStatus;
 use App\Enums\SystemRole;
 use App\Filament\Resources\MyOvertimes\Pages\CreateMyOvertime;
 use App\Filament\Resources\MyOvertimes\Pages\ListMyOvertimes;
+use App\Filament\Resources\OvertimeRequests\OvertimeRequestResource;
 use App\Models\Employee;
 use App\Models\Employment;
 use App\Models\OvertimeRequest;
@@ -171,6 +172,8 @@ class MyOvertimeResource extends Resource
                             ->required()
                             ->rows(2)
                             ->columnSpanFull(),
+
+                        OvertimeRequestResource::attachmentUploadField(),
                     ]),
             ]);
     }
@@ -204,6 +207,8 @@ class MyOvertimeResource extends Resource
                     ->label(__('hrppn.resources.overtime_request.fields.status'))
                     ->badge()
                     ->color(fn (OvertimeStatus $state): string => $state->getColor()),
+
+                OvertimeRequestResource::attachmentColumn(),
 
                 TextColumn::make('decision_notes')
                     ->label(__('hrppn.resources.overtime_request.fields.decision_notes'))

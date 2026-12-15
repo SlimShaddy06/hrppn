@@ -36,7 +36,9 @@ class OvertimeRequestPolicy
             return $this->sameBranch($user, $overtime->branch_id);
         }
 
-        return false;
+        $overtime->loadMissing('employment');
+
+        return $this->sameBranch($user, $overtime->branch_id) && $overtime->employment->isSupervisedByUser($user);
     }
 
     public function create(User $user): bool

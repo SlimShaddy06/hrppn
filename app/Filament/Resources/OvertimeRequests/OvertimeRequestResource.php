@@ -15,12 +15,14 @@ use App\Models\OvertimeRequest;
 use App\Models\User;
 use App\Services\Payroll\OvertimeCalculator;
 use App\Support\BranchContext;
+use App\Support\ClaimReceiptOptimizer;
 use App\Support\MoneyHelper;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -37,6 +39,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class OvertimeRequestResource extends Resource
 {
@@ -161,6 +164,8 @@ class OvertimeRequestResource extends Resource
                             ->required()
                             ->rows(2)
                             ->columnSpanFull(),
+
+                        self::attachmentUploadField(),
                     ]),
             ]);
     }
@@ -204,6 +209,8 @@ class OvertimeRequestResource extends Resource
                     ->label(__('hrppn.resources.overtime_request.fields.status'))
                     ->badge()
                     ->color(fn (OvertimeStatus $state): string => $state->getColor()),
+
+                self::attachmentColumn(),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -262,6 +269,43 @@ class OvertimeRequestResource extends Resource
                 DeleteAction::make()
                     ->visible(fn (OvertimeRequest $record): bool => Gate::allows('delete', $record)),
             ]);
+    }
+
+    public static function attachmentUploadField(): FileUpload
+    {
+        return FileUpload::make('attachment_path')
+            ->label(__('hrppn.resources.overtime_request.fields.attachment'))
+            ->disk('private')
+            ->directory('overtime-attachments')
+            ->visibility('private')
+            ->acceptedFileTypes(['application/pdf', 'image/*'])
+            ->maxSize(51200)
+            ->helperText(__('hrppn.resources.overtime_request.hints.attachment'))
+            ->saveUploadedFileUsing(
+                fn (TemporaryUploadedFile $file): ?string => ClaimReceiptOptimizer::storeUploadedFile(
+                    file: $file,
+                    disk: 'private',
+                    directory: 'overtime-attachments',
+                ),
+            )
+            ->columnSpanFull();
+    }
+
+    public static function attachmentColumn(): TextColumn
+    {
+        return TextColumn::make('attachment_path')
+            ->label(__('hrppn.resources.overtime_request.fields.attachment'))
+            ->badge()
+            ->formatStateUsing(fn (?string $state): string => filled($state)
+                ? __('hrppn.resources.overtime_request.actions.open_attachment')
+                : '-')
+            ->color(fn (?string $state): string => filled($state) ? 'primary' : 'gray')
+            ->icon(fn (?string $state): ?string => filled($state) ? 'heroicon-o-paper-clip' : null)
+            ->url(
+                fn (OvertimeRequest $record): ?string => $record->attachmentSignedUrl(),
+                shouldOpenInNewTab: true,
+            )
+            ->placeholder('-');
     }
 
     public static function getPages(): array
