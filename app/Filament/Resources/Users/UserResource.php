@@ -153,28 +153,66 @@ class UserResource extends Resource
 
                         Select::make('branches')
                             ->label(__('hrppn.resources.user.fields.branches'))
-                            ->relationship(
-                                name: 'branches',
-                                titleAttribute: 'name',
-                                modifyQueryUsing: function ($query) {
-                                    /** @var User|null $actor */
-                                    $actor = Auth::user();
-                                    $tenant = Filament::getTenant();
+                            ->options(function (): array {
+                                /** @var User|null $actor */
+                                $actor = Auth::user();
+                                $tenant = Filament::getTenant();
 
-                                    if ($actor !== null && ! $actor->isStateWideUser() && $tenant instanceof Branch) {
-                                        $query->whereKey($tenant->getKey());
-                                    }
+                                $query = Branch::query()->orderBy('code');
 
-                                    return $query->orderBy('code');
-                                },
-                            )
+                                if ($actor !== null && ! $actor->isStateWideUser() && $tenant instanceof Branch) {
+                                    $query->whereKey($tenant->getKey());
+                                }
+
+                                /** @var array<int|string, string> $options */
+                                $options = $query->pluck('name', 'id')->all();
+
+                                return $options;
+                            })
                             ->multiple()
-                            ->preload()
                             ->default(function (): array {
                                 $tenant = Filament::getTenant();
 
-                                return $tenant instanceof Branch ? [$tenant->getKey()] : [];
+                                return $tenant instanceof Branch ? [(string) $tenant->getKey()] : [];
                             })
+                            ->afterStateHydrated(function (Select $component, ?User $record): void {
+                                if ($record === null) {
+                                    return;
+                                }
+
+                                $component->state(
+                                    $record->branches()
+                                        ->pluck('branches.id')
+                                        ->map(static fn (mixed $id): string => (string) $id)
+                                        ->all(),
+                                );
+                            })
+                            ->saveRelationshipsUsing(function (User $record, mixed $state): void {
+                                /** @var User|null $actor */
+                                $actor = Auth::user();
+                                $tenant = Filament::getTenant();
+
+                                if ($actor !== null && ! $actor->isStateWideUser() && $tenant instanceof Branch) {
+                                    $record->branches()->sync([$tenant->getKey()]);
+
+                                    return;
+                                }
+
+                                /** @var list<int> $branchIds */
+                                $branchIds = collect(is_array($state) ? $state : [])
+                                    ->filter(static fn (mixed $id): bool => filled($id))
+                                    ->map(static fn (mixed $id): int => is_numeric($id) ? (int) $id : 0)
+                                    ->filter(static fn (int $id): bool => $id > 0)
+                                    ->values()
+                                    ->all();
+
+                                if ($branchIds === [] && $tenant instanceof Branch) {
+                                    $branchIds = [$tenant->getKey()];
+                                }
+
+                                $record->branches()->sync($branchIds);
+                            })
+                            ->dehydrated(false)
                             ->required(),
 
                         Select::make('employee_id')
