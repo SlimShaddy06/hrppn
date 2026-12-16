@@ -48,6 +48,7 @@ class Login extends BaseLogin
         return TextInput::make('email')
             ->label(__('hrppn.auth.login_identifier_label'))
             ->placeholder(__('hrppn.auth.login_identifier_placeholder'))
+            ->helperText(__('hrppn.auth.login_identifier_helper'))
             ->required()
             ->autocomplete('username')
             ->autofocus();

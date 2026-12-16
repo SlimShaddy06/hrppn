@@ -18,6 +18,7 @@ use App\Models\EmploymentType;
 use App\Models\Position;
 use App\Models\User;
 use App\Support\BranchContext;
+use App\Support\MalaysianIcParser;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -164,7 +165,7 @@ it('auto-populates staff profile personal_email and displays NRIC when PPK/PPN a
         ->mountAction('manageStaffLogin')
         ->assertActionDataSet([
             'email' => $profileEmail,
-            'ic_no_display' => $employment->employee->ic_no,
+            'ic_no_display' => MalaysianIcParser::normalize((string) $employment->employee->ic_no),
         ])
         ->setActionData([
             'mode' => 'create',

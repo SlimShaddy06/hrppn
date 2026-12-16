@@ -71,7 +71,7 @@ final class AddStaffModalAction
                                 ->maxLength(20)
                                 ->live(onBlur: true)
                                 ->afterStateUpdated(function (?string $state, Set $set): void {
-                                    $set('login_ic_preview', filled($state) ? MalaysianIcParser::format($state) : null);
+                                    $set('login_ic_preview', filled($state) ? MalaysianIcParser::normalize($state) : null);
                                 })
                                 ->rule(static function () use ($tenant): Closure {
                                     return static function (string $attribute, mixed $value, Closure $fail) use ($tenant): void {
@@ -188,7 +188,7 @@ final class AddStaffModalAction
                                 ->label(__('hrppn.resources.employment.login_account.login_ic_label'))
                                 ->disabled()
                                 ->dehydrated(false)
-                                ->placeholder('900512-11-5123')
+                                ->placeholder('900512115123')
                                 ->helperText(__('hrppn.resources.employment.login_account.login_ic_helper'))
                                 ->visible(fn (Get $get): bool => (bool) $get('create_login_account')),
 

@@ -841,9 +841,13 @@ trait InteractsWithStaffProfile
                                 return '-';
                             }
 
-                            return EmploymentResource::canViewUnmaskedSensitiveData()
-                                ? ($record->employee->ic_no ?? '-')
-                                : $record->employee->masked_ic;
+                            if (EmploymentResource::canViewUnmaskedSensitiveData()) {
+                                return filled($record->employee->ic_no)
+                                    ? MalaysianIcParser::normalize($record->employee->ic_no)
+                                    : '-';
+                            }
+
+                            return str_replace('-', '', $record->employee->masked_ic);
                         })
                         ->helperText(__('hrppn.resources.employment.login_account.login_ic_helper'))
                         ->copyable(fn (?Employment $record): bool => filled($record?->employee->ic_no)),

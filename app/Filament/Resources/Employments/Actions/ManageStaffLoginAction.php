@@ -9,6 +9,7 @@ use App\Enums\SystemRole;
 use App\Models\Branch;
 use App\Models\Employment;
 use App\Models\User;
+use App\Support\MalaysianIcParser;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Radio;
@@ -79,7 +80,7 @@ final class ManageStaffLoginAction
                 return [
                     'mode' => 'create',
                     'existing_user_id' => $user?->getKey(),
-                    'ic_no_display' => filled($employee->ic_no) ? $employee->ic_no : '-',
+                    'ic_no_display' => filled($employee->ic_no) ? MalaysianIcParser::normalize($employee->ic_no) : '-',
                     'name' => ($user instanceof User ? $user->name : null) ?? $employee->full_name,
                     'email' => $suggestedEmail,
                     'password' => null,
