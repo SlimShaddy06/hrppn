@@ -27,6 +27,8 @@ class ProfileUpdateRequestResource extends Resource
 {
     protected static ?string $model = ProfileUpdateRequest::class;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-check';
 
     protected static ?int $navigationSort = 22;

@@ -42,7 +42,7 @@ class MyAttendance extends Page
 
     public static function getNavigationGroup(): ?string
     {
-        return __('hrppn.nav.groups.hr');
+        return User::personalNavigationGroup('hrppn.nav.groups.hr');
     }
 
     public static function canAccess(): bool

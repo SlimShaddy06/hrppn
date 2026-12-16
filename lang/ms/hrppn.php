@@ -11,6 +11,7 @@ return [
         'dashboard' => 'Papan Pemuka',
         'groups' => [
             'apply' => 'Mohon',
+            'personal' => 'Menu Peribadi',
             'organization' => 'Organisasi',
             'hr' => 'Sumber Manusia',
             'leave' => 'Pengurusan Cuti',

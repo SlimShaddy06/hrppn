@@ -50,7 +50,12 @@ class MyTp1 extends Page
 
     public static function getNavigationGroup(): ?string
     {
-        return __('hrppn.nav.groups.payroll');
+        return User::personalNavigationGroup('hrppn.nav.groups.payroll');
+    }
+
+    public static function getNavigationSort(): ?int
+    {
+        return User::personalNavigationSort(3, 6);
     }
 
     public static function canAccess(): bool

@@ -79,6 +79,9 @@ class AdminPanelProvider extends PanelProvider
                     ->label(fn (): string => __('hrppn.nav.groups.hr'))
                     ->collapsible(),
                 NavigationGroup::make()
+                    ->label(fn (): string => __('hrppn.nav.groups.personal'))
+                    ->collapsible(),
+                NavigationGroup::make()
                     ->label(fn (): string => __('hrppn.nav.groups.apply'))
                     ->collapsible(),
                 NavigationGroup::make()

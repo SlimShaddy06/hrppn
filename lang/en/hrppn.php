@@ -11,6 +11,7 @@ return [
         'dashboard' => 'Dashboard',
         'groups' => [
             'apply' => 'Apply',
+            'personal' => 'Personal Menu',
             'organization' => 'Organization',
             'hr' => 'Human Resources',
             'leave' => 'Leave Management',

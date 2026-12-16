@@ -193,6 +193,27 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         return $user instanceof self && $user->isSuperAdmin();
     }
 
+    public static function isCurrentBranchOrPpnAdmin(): bool
+    {
+        $user = Auth::user();
+
+        return $user instanceof self
+            && ! $user->isSuperAdmin()
+            && $user->hasRole([SystemRole::HrPpn->value, SystemRole::BranchAdmin->value]);
+    }
+
+    public static function personalNavigationGroup(string $defaultGroupKey): string
+    {
+        return static::isCurrentBranchOrPpnAdmin()
+            ? __('hrppn.nav.groups.personal')
+            : __($defaultGroupKey);
+    }
+
+    public static function personalNavigationSort(int $defaultSort, int $adminPersonalSort): int
+    {
+        return static::isCurrentBranchOrPpnAdmin() ? $adminPersonalSort : $defaultSort;
+    }
+
     public function isStateWideUser(): bool
     {
         return $this->isSuperAdmin();

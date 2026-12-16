@@ -90,7 +90,14 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
         ->mapWithKeys(fn ($group): array => [(string) $group->getLabel() => collect($group->getItems())]);
 
     expect($staffNavGroups->has(__('hrppn.nav.groups.leave')))->toBeFalse();
+    expect($staffNavGroups->has(__('hrppn.nav.groups.personal')))->toBeFalse();
     expect($staffNavGroups->has(__('hrppn.nav.groups.apply')))->toBeTrue();
+    expect(MyProfile::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
+    expect(MyRecord::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
+    expect(MyAttendance::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
+    expect(MyOvertimeResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.payroll'));
+    expect(MyPayslipResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.payroll'));
+    expect(MyTp1::getNavigationGroup())->toBe(__('hrppn.nav.groups.payroll'));
 
     $applyItems = $staffNavGroups->get(__('hrppn.nav.groups.apply'));
     expect($applyItems)->toHaveCount(3);
@@ -106,6 +113,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(OvertimeRequestResource::canViewAny())->toBeFalse();
     expect(AttendanceLogResource::canViewAny())->toBeFalse();
     expect(ProfileUpdateRequestResource::canViewAny())->toBeFalse();
+    expect(ProfileUpdateRequestResource::shouldRegisterNavigation())->toBeFalse();
     expect(Tp1DeclarationResource::canViewAny())->toBeFalse();
     expect(EmploymentResource::canViewAny())->toBeFalse();
     expect(UserResource::shouldRegisterNavigation())->toBeFalse();
@@ -132,27 +140,87 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(ApplyTimeOff::canAccess())->toBe($hasLinkedEmployee);
     expect(UserResource::shouldRegisterNavigation())->toBeFalse();
     expect(SettingResource::shouldRegisterNavigation())->toBeFalse();
+    expect(ProfileUpdateRequestResource::shouldRegisterNavigation())->toBeFalse();
+    expect(ProfileUpdateRequestResource::canViewAny())->toBeTrue();
 
-    $adminGroupKeys = collect(Filament::getNavigation())
-        ->map(fn ($g): string => (string) $g->getLabel())
+    $adminNavUrls = collect(Filament::getNavigation())
+        ->flatMap(fn ($group) => $group->getItems())
+        ->map(fn ($item) => $item->getUrl())
+        ->filter()
+        ->values()
+        ->all();
+
+    expect($adminNavUrls)->not->toContain(ProfileUpdateRequestResource::getUrl('index'));
+
+    $adminNavGroups = collect(Filament::getNavigation())
+        ->mapWithKeys(fn ($g): array => [(string) $g->getLabel() => collect($g->getItems())]);
+
+    $adminGroupKeys = $adminNavGroups
+        ->keys()
         ->filter()
         ->values()
         ->all();
 
     expect($adminGroupKeys)->toBe(array_values(array_filter([
         __('hrppn.nav.groups.hr'),
+        $hasLinkedEmployee ? __('hrppn.nav.groups.personal') : null,
         $hasLinkedEmployee ? __('hrppn.nav.groups.apply') : null,
         __('hrppn.nav.groups.payroll'),
         __('hrppn.nav.groups.leave'),
         __('hrppn.nav.groups.organization'),
     ])));
 
-    // SuperAdmin sees aligned groups plus Security & System at the bottom
+    if ($hasLinkedEmployee) {
+        $personalLabels = $adminNavGroups->get(__('hrppn.nav.groups.personal'))
+            ->map(fn ($item): string => (string) $item->getLabel())
+            ->values()
+            ->all();
+
+        expect($personalLabels)->toBe([
+            MyProfile::getNavigationLabel(),
+            MyRecord::getNavigationLabel(),
+            MyAttendance::getNavigationLabel(),
+            MyOvertimeResource::getPluralModelLabel(),
+            MyPayslipResource::getPluralModelLabel(),
+            MyTp1::getNavigationLabel(),
+        ]);
+
+        $hrLabels = $adminNavGroups->get(__('hrppn.nav.groups.hr'))
+            ->map(fn ($item): string => (string) $item->getLabel())
+            ->values()
+            ->all();
+
+        expect($hrLabels)->not->toContain(MyProfile::getNavigationLabel());
+        expect($hrLabels)->not->toContain(MyRecord::getNavigationLabel());
+        expect($hrLabels)->not->toContain(MyAttendance::getNavigationLabel());
+    }
+
+    // HrPpn also routes personal menus into Personal Menu group (and keeps clean HR group when unlinked)
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    $this->app->forgetScopedInstances();
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    $this->actingAs($hrPpn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    expect(MyProfile::getNavigationGroup())->toBe(__('hrppn.nav.groups.personal'));
+    expect(MyOvertimeResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.personal'));
+    expect(MyTp1::getNavigationGroup())->toBe(__('hrppn.nav.groups.personal'));
+
+    // SuperAdmin sees aligned groups plus Security & System at the bottom without personal group changes
     $this->actingAs($superAdmin);
     expect(LeaveCalendar::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
+    expect(MyProfile::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
+    expect(MyOvertimeResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.payroll'));
     expect(UserResource::shouldRegisterNavigation())->toBeTrue();
     expect(SettingResource::shouldRegisterNavigation())->toBeTrue();
     expect(ActivityResource::shouldRegisterNavigation())->toBeTrue();
+    expect(ProfileUpdateRequestResource::shouldRegisterNavigation())->toBeFalse();
+    expect(ProfileUpdateRequestResource::canViewAny())->toBeTrue();
     expect((int) EmploymentResource::getNavigationSort())->toBeLessThan((int) MyProfile::getNavigationSort());
     expect(MyOvertimeResource::getNavigationSort())->toBeLessThan((int) OvertimeRequestResource::getNavigationSort());
 });
@@ -209,4 +277,20 @@ it('allows staff to submit and cancel a half-day TimeOff request under Apply -> 
         ->call('cancelRequest', $created->getKey());
 
     expect($created->fresh()?->status)->toBe(LeaveStatus::Cancelled);
+});
+
+it('hides ProfileUpdateRequestResource from sidebar while keeping its Dashboard approval tile accessible for admins', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $branchAdmin */
+    $branchAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+
+    $this->actingAs($branchAdmin)
+        ->get("/admin/{$besut->code}")
+        ->assertOk()
+        ->assertSee("/admin/{$besut->code}/profile-update-requests");
+
+    $this->actingAs($branchAdmin)
+        ->get("/admin/{$besut->code}/profile-update-requests")
+        ->assertOk();
 });

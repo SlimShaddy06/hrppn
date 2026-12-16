@@ -58,7 +58,12 @@ class MyOvertimeResource extends Resource
 
     public static function getNavigationGroup(): ?string
     {
-        return __('hrppn.nav.groups.payroll');
+        return User::personalNavigationGroup('hrppn.nav.groups.payroll');
+    }
+
+    public static function getNavigationSort(): ?int
+    {
+        return User::personalNavigationSort(1, 4);
     }
 
     public static function shouldRegisterNavigation(): bool
