@@ -477,12 +477,17 @@ return [
         'department' => [
             'label' => 'Jabatan / Bahagian',
             'plural' => 'Jabatan & Bahagian',
+            'quick_create_title' => 'Tambah Jabatan Baharu',
             'fields' => [
                 'code' => 'Kod Jabatan',
                 'name' => 'Nama Jabatan',
                 'name_ms' => 'Nama (BM)',
                 'name_en' => 'Nama (EN)',
                 'is_active' => 'Aktif',
+            ],
+            'helpers' => [
+                'code_auto' => 'Pilihan: Dijana automatik jika dibiarkan kosong.',
+                'name_en_auto' => 'Pilihan: Guna nama BM secara lalai jika kosong.',
             ],
         ],
         'unit' => [
@@ -532,6 +537,7 @@ return [
         'position' => [
             'label' => 'Jawatan',
             'plural' => 'Jawatan & Perjawatan',
+            'quick_create_title' => 'Tambah Jawatan Baharu',
             'fields' => [
                 'department' => 'Jabatan',
                 'grade' => 'Gred (Pilihan)',
@@ -543,6 +549,10 @@ return [
                 'filled_count' => 'Diisi',
                 'vacancy_count' => 'Kekosongan',
                 'is_active' => 'Aktif',
+            ],
+            'helpers' => [
+                'code_auto' => 'Pilihan: Dijana automatik jika dibiarkan kosong.',
+                'name_en_auto' => 'Pilihan: Guna nama BM secara lalai jika kosong.',
             ],
         ],
         'employment' => [

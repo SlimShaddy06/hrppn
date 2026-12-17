@@ -8,10 +8,13 @@ use App\Filament\Pages\Auth\Login;
 use App\Filament\Resources\Branches\Pages\CreateBranch;
 use App\Filament\Resources\Employments\Pages\CreateEmployment;
 use App\Filament\Resources\Employments\Pages\EditEmployment;
+use App\Filament\Resources\Employments\Pages\ListEmployments;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Models\Branch;
+use App\Models\Department;
 use App\Models\Employment;
 use App\Models\EmploymentType;
+use App\Models\Position;
 use App\Models\User;
 use App\Support\BranchContext;
 use Database\Seeders\BranchSeeder;
@@ -19,6 +22,7 @@ use Database\Seeders\EmploymentTypeSeeder;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Database\Seeders\SettingSeeder;
 use Database\Seeders\UserSeeder;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
@@ -208,4 +212,127 @@ it('provisions branch roles automatically when creating a branch without admin a
         ->assertHasNoFormErrors();
 
     expect(Auth::id())->toBe($tiAdmin->getKey());
+});
+
+it('allows branch admin on a new branch to add department and position inline inside the add staff form', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
+    $superAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    $this->actingAs($superAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    Livewire::test(CreateBranch::class)
+        ->fillForm([
+            'type' => BranchType::PPK->value,
+            'code' => 'PPKBAGANDATUK',
+            'name' => 'PPK BAGAN DATUK',
+            'state_code' => 'PRK',
+            'is_active' => true,
+            'weekend_days' => ['saturday', 'sunday'],
+            'create_branch_admin' => true,
+            'admin_name' => 'Admin Bagan Datuk',
+            'admin_ic_no' => '890101-08-5111',
+            'admin_email' => 'admin.bagandatuk@ppn.test',
+            'admin_password' => 'BaganDatuk@2026!',
+            'admin_password_confirmation' => 'BaganDatuk@2026!',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    /** @var Branch $baganDatuk */
+    $baganDatuk = Branch::query()->where('code', 'PPKBAGANDATUK')->firstOrFail();
+    /** @var User $bdAdmin */
+    $bdAdmin = User::query()
+        ->withoutGlobalScopes()
+        ->where('email', 'admin.bagandatuk@ppn.test')
+        ->firstOrFail();
+
+    $this->actingAs($bdAdmin);
+    Filament::setTenant($baganDatuk);
+    app(BranchContext::class)->setBranch($baganDatuk);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($baganDatuk->getKey());
+
+    // Inline create department & position from CreateEmployment form
+    Livewire::test(CreateEmployment::class)
+        ->callAction(
+            TestAction::make('createOption')->schemaComponent('department_id'),
+            data: [
+                'name_ms' => 'Bahagian Operasi Ladang',
+                'name_en' => '',
+                'code' => '',
+            ],
+        )
+        ->assertHasNoActionErrors()
+        ->callAction(
+            TestAction::make('createOption')->schemaComponent('position_id'),
+            data: [
+                'name_ms' => 'Penyelia Ladang',
+                'name_en' => '',
+                'code' => '',
+            ],
+        )
+        ->assertHasNoActionErrors();
+
+    /** @var Department $createdDept */
+    $createdDept = Department::query()->where('name_ms', 'Bahagian Operasi Ladang')->firstOrFail();
+    expect($createdDept->branch_id)->toBe($baganDatuk->getKey());
+    expect($createdDept->name_en)->toBe('Bahagian Operasi Ladang');
+    expect($createdDept->code)->toBe('BOL');
+
+    /** @var Position $createdPos */
+    $createdPos = Position::query()->where('name_ms', 'Penyelia Ladang')->firstOrFail();
+    expect($createdPos->branch_id)->toBe($baganDatuk->getKey());
+    expect($createdPos->code)->toBe('PL');
+
+    // Inline create another department and position inside the Add Staff modal on ListEmployments and submit staff
+    Livewire::test(ListEmployments::class)
+        ->mountAction('addStaff')
+        ->callAction(
+            TestAction::make('createOption')->schemaComponent('department_id', 'mountedActionSchema0'),
+            data: [
+                'name_ms' => 'Bahagian Kewangan',
+                'name_en' => 'Finance Division',
+                'code' => 'FIN',
+            ],
+        )
+        ->assertHasNoActionErrors()
+        ->callAction(
+            TestAction::make('createOption')->schemaComponent('position_id', 'mountedActionSchema0'),
+            data: [
+                'name_ms' => 'Pegawai Akaun',
+                'name_en' => 'Accounts Officer',
+                'code' => 'ACC',
+            ],
+        )
+        ->assertHasNoActionErrors()
+        ->fillForm([
+            'full_name' => 'Aminah binti Razak',
+            'ic_no' => '930315-08-5222',
+            'phone' => '012-7778899',
+            'personal_email' => 'aminah.bd@ppn.test',
+            'employment_type_id' => $permanent->getKey(),
+            'joined_at' => '2026-06-01',
+            'current_basic_salary_rm' => '2500.00',
+            'create_login_account' => false,
+        ])
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+
+    /** @var Department $finDept */
+    $finDept = Department::query()->where('code', 'FIN')->firstOrFail();
+    /** @var Position $accPos */
+    $accPos = Position::query()->where('code', 'ACC')->firstOrFail();
+    /** @var Employment $staff */
+    $staff = Employment::query()->where('staff_no', 'PPKBAGANDATUK-0001')->firstOrFail();
+    expect($staff->department_id)->toBe($finDept->getKey());
+    expect($staff->position_id)->toBe($accPos->getKey());
 });

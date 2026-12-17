@@ -477,12 +477,17 @@ return [
         'department' => [
             'label' => 'Department',
             'plural' => 'Departments',
+            'quick_create_title' => 'Add New Department',
             'fields' => [
                 'code' => 'Department Code',
                 'name' => 'Department Name',
                 'name_ms' => 'Name (BM)',
                 'name_en' => 'Name (EN)',
                 'is_active' => 'Active',
+            ],
+            'helpers' => [
+                'code_auto' => 'Optional: Auto-generated if left blank.',
+                'name_en_auto' => 'Optional: Uses BM name by default if blank.',
             ],
         ],
         'unit' => [
@@ -532,6 +537,7 @@ return [
         'position' => [
             'label' => 'Position',
             'plural' => 'Positions & Headcount',
+            'quick_create_title' => 'Add New Position',
             'fields' => [
                 'department' => 'Department',
                 'grade' => 'Grade (Optional)',
@@ -543,6 +549,10 @@ return [
                 'filled_count' => 'Filled',
                 'vacancy_count' => 'Vacancies',
                 'is_active' => 'Active',
+            ],
+            'helpers' => [
+                'code_auto' => 'Optional: Auto-generated if left blank.',
+                'name_en_auto' => 'Optional: Uses BM name by default if blank.',
             ],
         ],
         'employment' => [

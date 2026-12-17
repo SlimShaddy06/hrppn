@@ -14,6 +14,7 @@ use App\Enums\PcbCategory;
 use App\Enums\SystemRole;
 use App\Enums\WorkScheduleType;
 use App\Filament\Resources\Employments\EmploymentResource;
+use App\Filament\Resources\Employments\Support\OrganizationQuickSelect;
 use App\Models\ClaimType;
 use App\Models\Department;
 use App\Models\Employee;
@@ -475,13 +476,15 @@ trait InteractsWithStaffProfile
                         ->preload()
                         ->required(),
 
-                    Select::make('department_id')
-                        ->label(__('hrppn.resources.employment.fields.department'))
-                        ->relationship('department', 'name_ms')
-                        ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->localized_name)
-                        ->searchable(['name_ms', 'name_en'])
-                        ->preload()
-                        ->live(),
+                    OrganizationQuickSelect::configureDepartmentSelect(
+                        Select::make('department_id')
+                            ->label(__('hrppn.resources.employment.fields.department'))
+                            ->relationship('department', 'name_ms')
+                            ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->localized_name)
+                            ->searchable(['name_ms', 'name_en'])
+                            ->preload()
+                            ->live(),
+                    ),
 
                     Select::make('unit_id')
                         ->label(__('hrppn.resources.employment.fields.unit'))
@@ -496,12 +499,14 @@ trait InteractsWithStaffProfile
                         ->searchable(['name_ms', 'name_en'])
                         ->preload(),
 
-                    Select::make('position_id')
-                        ->label(__('hrppn.resources.employment.fields.position'))
-                        ->relationship('position', 'name_ms')
-                        ->getOptionLabelFromRecordUsing(fn (Position $record): string => $record->localized_name)
-                        ->searchable(['name_ms', 'name_en'])
-                        ->preload(),
+                    OrganizationQuickSelect::configurePositionSelect(
+                        Select::make('position_id')
+                            ->label(__('hrppn.resources.employment.fields.position'))
+                            ->relationship('position', 'name_ms')
+                            ->getOptionLabelFromRecordUsing(fn (Position $record): string => $record->localized_name)
+                            ->searchable(['name_ms', 'name_en'])
+                            ->preload(),
+                    ),
 
                     Select::make('grade_id')
                         ->label(__('hrppn.resources.employment.fields.grade'))

@@ -9,6 +9,7 @@ use App\Actions\Employee\SyncStaffUserAccountAction;
 use App\Enums\EmploymentStatus;
 use App\Enums\SystemRole;
 use App\Filament\Resources\Employments\EmploymentResource;
+use App\Filament\Resources\Employments\Support\OrganizationQuickSelect;
 use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Employee;
@@ -113,25 +114,29 @@ final class AddStaffModalAction
                                 ->placeholder(__('hrppn.resources.employment.helpers.staff_no_auto'))
                                 ->maxLength(40),
 
-                            Select::make('department_id')
-                                ->label(__('hrppn.resources.employment.fields.department'))
-                                ->options(fn (): array => Department::query()
-                                    ->orderBy('name_ms')
-                                    ->get()
-                                    ->pluck('localized_name', 'id')
-                                    ->all())
-                                ->searchable()
-                                ->required(),
+                            OrganizationQuickSelect::configureDepartmentSelect(
+                                Select::make('department_id')
+                                    ->label(__('hrppn.resources.employment.fields.department'))
+                                    ->options(fn (): array => Department::query()
+                                        ->orderBy('name_ms')
+                                        ->get()
+                                        ->pluck('localized_name', 'id')
+                                        ->all())
+                                    ->searchable()
+                                    ->required(),
+                            ),
 
-                            Select::make('position_id')
-                                ->label(__('hrppn.resources.employment.fields.position'))
-                                ->options(fn (): array => Position::query()
-                                    ->orderBy('name_ms')
-                                    ->get()
-                                    ->pluck('localized_name', 'id')
-                                    ->all())
-                                ->searchable()
-                                ->required(),
+                            OrganizationQuickSelect::configurePositionSelect(
+                                Select::make('position_id')
+                                    ->label(__('hrppn.resources.employment.fields.position'))
+                                    ->options(fn (): array => Position::query()
+                                        ->orderBy('name_ms')
+                                        ->get()
+                                        ->pluck('localized_name', 'id')
+                                        ->all())
+                                    ->searchable()
+                                    ->required(),
+                            ),
 
                             Select::make('employment_type_id')
                                 ->label(__('hrppn.resources.employment.fields.employment_type'))
