@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Users\Pages;
 
+use App\Actions\Organization\ProvisionBranchDefaultsAction;
 use App\Enums\BranchType;
 use App\Enums\SystemRole;
 use App\Filament\Resources\Users\UserResource;
@@ -14,7 +15,6 @@ use Filament\Actions\DeleteAction;
 use Filament\Facades\Filament;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Auth;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 class EditUser extends EditRecord
@@ -75,13 +75,11 @@ class EditUser extends EditRecord
             $branchIds = [$tenant->getKey()];
         }
 
+        $provisioner = app(ProvisionBranchDefaultsAction::class);
+
         foreach ($branchIds as $branchId) {
             app(PermissionRegistrar::class)->setPermissionsTeamId($branchId);
-            Role::query()->firstOrCreate([
-                'name' => $roleName,
-                'guard_name' => 'web',
-                'branch_id' => $branchId,
-            ]);
+            $provisioner->ensureBranchRoleWithPermissions($branchId, $roleName);
             $record->unsetRelation('roles')->unsetRelation('permissions');
             $record->syncRoles([$roleName]);
         }

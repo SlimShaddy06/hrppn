@@ -12,7 +12,9 @@ use App\Filament\Resources\Branches\Pages\EditBranch;
 use App\Filament\Resources\Branches\Pages\ListBranches;
 use App\Models\Branch;
 use App\Models\User;
+use App\Support\MalaysianIcParser;
 use BackedEnum;
+use Closure;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
@@ -22,6 +24,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -31,6 +34,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rules\Password;
 
 class BranchResource extends Resource
 {
@@ -185,6 +189,79 @@ class BranchResource extends Resource
                             ->numeric()
                             ->minValue(50)
                             ->default(200),
+                    ]),
+
+                Section::make(__('hrppn.resources.branch.sections.admin_account'))
+                    ->description(__('hrppn.resources.branch.helpers.admin_account'))
+                    ->visibleOn('create')
+                    ->columns(2)
+                    ->schema([
+                        Toggle::make('create_branch_admin')
+                            ->label(__('hrppn.resources.branch.fields.create_branch_admin'))
+                            ->default(true)
+                            ->live()
+                            ->columnSpanFull(),
+
+                        TextInput::make('admin_name')
+                            ->label(__('hrppn.resources.branch.fields.admin_name'))
+                            ->helperText(__('hrppn.resources.branch.helpers.admin_name'))
+                            ->maxLength(255)
+                            ->visible(fn (Get $get): bool => (bool) $get('create_branch_admin')),
+
+                        TextInput::make('admin_ic_no')
+                            ->label(__('hrppn.resources.branch.fields.admin_ic_no'))
+                            ->placeholder('900512-11-5123')
+                            ->maxLength(20)
+                            ->required(fn (Get $get): bool => (bool) $get('create_branch_admin'))
+                            ->visible(fn (Get $get): bool => (bool) $get('create_branch_admin'))
+                            ->rule(static function (): Closure {
+                                return static function (string $attribute, mixed $value, Closure $fail): void {
+                                    if (! is_string($value) || trim($value) === '') {
+                                        return;
+                                    }
+
+                                    $digits = MalaysianIcParser::normalize($value);
+                                    if ($digits === '') {
+                                        $fail(__('validation.regex', ['attribute' => __('hrppn.resources.branch.fields.admin_ic_no')]));
+
+                                        return;
+                                    }
+
+                                    $exists = User::query()
+                                        ->withoutGlobalScopes()
+                                        ->where('ic_no_hash', MalaysianIcParser::hash($digits))
+                                        ->exists();
+
+                                    if ($exists) {
+                                        $fail(__('validation.unique', ['attribute' => __('hrppn.resources.branch.fields.admin_ic_no')]));
+                                    }
+                                };
+                            }),
+
+                        TextInput::make('admin_email')
+                            ->label(__('hrppn.resources.branch.fields.admin_email'))
+                            ->email()
+                            ->maxLength(255)
+                            ->required(fn (Get $get): bool => (bool) $get('create_branch_admin'))
+                            ->visible(fn (Get $get): bool => (bool) $get('create_branch_admin'))
+                            ->unique(table: 'users', column: 'email', ignoreRecord: false),
+
+                        TextInput::make('admin_password')
+                            ->label(__('hrppn.resources.branch.fields.admin_password'))
+                            ->password()
+                            ->revealable()
+                            ->rule(Password::defaults())
+                            ->same('admin_password_confirmation')
+                            ->required(fn (Get $get): bool => (bool) $get('create_branch_admin'))
+                            ->visible(fn (Get $get): bool => (bool) $get('create_branch_admin')),
+
+                        TextInput::make('admin_password_confirmation')
+                            ->label(__('hrppn.resources.branch.fields.admin_password_confirmation'))
+                            ->password()
+                            ->revealable()
+                            ->dehydrated(false)
+                            ->required(fn (Get $get): bool => (bool) $get('create_branch_admin'))
+                            ->visible(fn (Get $get): bool => (bool) $get('create_branch_admin')),
                     ]),
             ]);
     }

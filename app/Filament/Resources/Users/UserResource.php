@@ -13,7 +13,9 @@ use App\Models\Branch;
 use App\Models\Employee;
 use App\Models\User;
 use App\Support\BranchContext;
+use App\Support\MalaysianIcParser;
 use BackedEnum;
+use Closure;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
@@ -97,6 +99,37 @@ class UserResource extends Resource
                             ->required()
                             ->maxLength(255)
                             ->unique(ignoreRecord: true),
+
+                        TextInput::make('ic_no')
+                            ->label(__('hrppn.resources.user.fields.ic_no'))
+                            ->helperText(__('hrppn.resources.user.fields.ic_no_helper'))
+                            ->placeholder('900512-11-5123')
+                            ->maxLength(20)
+                            ->nullable()
+                            ->rule(static function (?User $record): Closure {
+                                return static function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                                    if (! is_string($value) || trim($value) === '') {
+                                        return;
+                                    }
+
+                                    $digits = MalaysianIcParser::normalize($value);
+                                    if ($digits === '') {
+                                        $fail(__('validation.regex', ['attribute' => __('hrppn.resources.user.fields.ic_no')]));
+
+                                        return;
+                                    }
+
+                                    $exists = User::query()
+                                        ->withoutGlobalScopes()
+                                        ->where('ic_no_hash', MalaysianIcParser::hash($digits))
+                                        ->when($record !== null, fn ($q) => $q->whereKeyNot($record->getKey()))
+                                        ->exists();
+
+                                    if ($exists) {
+                                        $fail(__('validation.unique', ['attribute' => __('hrppn.resources.user.fields.ic_no')]));
+                                    }
+                                };
+                            }),
 
                         TextInput::make('password')
                             ->label(__('hrppn.resources.user.fields.password'))

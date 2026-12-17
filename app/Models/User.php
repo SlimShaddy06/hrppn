@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\SystemRole;
+use App\Support\MalaysianIcParser;
 use Database\Factories\UserFactory;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
@@ -34,6 +35,8 @@ use Spatie\Permission\Traits\HasRoles;
  * @property int $id
  * @property string $name
  * @property string $email
+ * @property string|null $ic_no
+ * @property string|null $ic_no_hash
  * @property string $locale
  * @property bool $is_active
  * @property string|null $app_authentication_secret
@@ -64,6 +67,8 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     protected $fillable = [
         'name',
         'email',
+        'ic_no',
+        'ic_no_hash',
         'password',
         'locale',
         'is_active',
@@ -78,6 +83,8 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     protected $hidden = [
         'password',
         'remember_token',
+        'ic_no',
+        'ic_no_hash',
         'app_authentication_secret',
         'app_authentication_recovery_codes',
     ];
@@ -89,12 +96,26 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     {
         return [
             'email_verified_at' => 'datetime',
+            'ic_no' => 'encrypted',
             'password' => 'hashed',
             'is_active' => 'boolean',
             'last_login_at' => 'datetime',
             'last_activity_at' => 'datetime',
             'password_changed_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $user): void {
+            if (filled($user->ic_no)) {
+                $normalized = MalaysianIcParser::normalize($user->ic_no);
+                $user->ic_no = $normalized !== '' ? MalaysianIcParser::format($normalized) : null;
+                $user->ic_no_hash = $normalized !== '' ? MalaysianIcParser::hash($normalized) : null;
+            } else {
+                $user->ic_no_hash = null;
+            }
+        });
     }
 
     public function getActivitylogOptions(): LogOptions

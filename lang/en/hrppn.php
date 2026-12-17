@@ -371,6 +371,7 @@ return [
                 'identity' => 'Branch Information',
                 'statutory' => 'Statutory Employer Numbers',
                 'schedule' => 'State & Rest Day Settings',
+                'admin_account' => 'Branch Admin Account',
             ],
             'fields' => [
                 'type' => 'Entity Type',
@@ -391,9 +392,17 @@ return [
                 'longitude' => 'Office Longitude (Geofence)',
                 'geofence_radius_meters' => 'Geofence Radius (Meters)',
                 'is_active' => 'Active Status',
+                'create_branch_admin' => 'Create Branch Admin Account Together',
+                'admin_name' => 'Admin Full Name (Optional)',
+                'admin_ic_no' => 'Admin NRIC No.',
+                'admin_email' => 'Admin Login Email',
+                'admin_password' => 'Admin Password',
+                'admin_password_confirmation' => 'Confirm Admin Password',
             ],
             'helpers' => [
                 'weekend_days' => 'Terengganu default rest days are Friday & Saturday (working days Sunday–Thursday).',
+                'admin_account' => 'This admin account will be granted branch management access (Branch Admin for PPK, or HR PPN for PPN) and can sign in using NRIC or email.',
+                'admin_name' => 'If left blank, defaults to "Admin [Branch Name]".',
             ],
         ],
         'user' => [
@@ -407,6 +416,8 @@ return [
             'fields' => [
                 'name' => 'Full Name',
                 'email' => 'Email Address',
+                'ic_no' => 'NRIC No.',
+                'ic_no_helper' => 'Optional: Allows the user to sign in with NRIC even before being linked to a staff record.',
                 'password' => 'Password',
                 'password_confirmation' => 'Confirm Password',
                 'locale' => 'Interface Language',

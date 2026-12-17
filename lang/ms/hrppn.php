@@ -371,6 +371,7 @@ return [
                 'identity' => 'Maklumat Cawangan',
                 'statutory' => 'Nombor Majikan Berkanun',
                 'schedule' => 'Tetapan Negeri & Hari Rehat',
+                'admin_account' => 'Akaun Pentadbir Cawangan',
             ],
             'fields' => [
                 'type' => 'Jenis Entiti',
@@ -391,9 +392,17 @@ return [
                 'longitude' => 'Longitud Pejabat (Geofence)',
                 'geofence_radius_meters' => 'Radius Geofence (Meter)',
                 'is_active' => 'Status Aktif',
+                'create_branch_admin' => 'Cipta Akaun Pentadbir Cawangan Sekali',
+                'admin_name' => 'Nama Penuh Pentadbir (Pilihan)',
+                'admin_ic_no' => 'No. Kad Pengenalan Pentadbir',
+                'admin_email' => 'E-mel Log Masuk Pentadbir',
+                'admin_password' => 'Kata Laluan Pentadbir',
+                'admin_password_confirmation' => 'Sahkan Kata Laluan Pentadbir',
             ],
             'helpers' => [
                 'weekend_days' => 'Lalai negeri Terengganu ialah Jumaat & Sabtu (hari bekerja Ahad–Khamis).',
+                'admin_account' => 'Akaun pentadbir ini akan diberi akses penuh mengurus staf bagi cawangan ini (Pentadbir PPK bagi PPK, atau HR PPN bagi PPN) dan boleh log masuk menggunakan No. KP atau e-mel.',
+                'admin_name' => 'Jika dibiarkan kosong, nama lalai ialah "Admin [Nama Cawangan]".',
             ],
         ],
         'user' => [
@@ -407,6 +416,8 @@ return [
             'fields' => [
                 'name' => 'Nama Penuh',
                 'email' => 'Alamat E-mel',
+                'ic_no' => 'No. Kad Pengenalan (IC)',
+                'ic_no_helper' => 'Pilihan: Membolehkan pengguna log masuk menggunakan No. KP walaupun belum dipautkan ke rekod staf.',
                 'password' => 'Kata Laluan',
                 'password_confirmation' => 'Sahkan Kata Laluan',
                 'locale' => 'Bahasa Antaramuka',

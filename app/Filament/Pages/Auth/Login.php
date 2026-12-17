@@ -102,6 +102,17 @@ class Login extends BaseLogin
             return $fallbackMatch->user->email;
         }
 
+        /** @var User|null $directUserMatch */
+        $directUserMatch = User::query()
+            ->where('ic_no_hash', MalaysianIcParser::hash($digits))
+            ->orderByDesc('is_active')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($directUserMatch !== null) {
+            return $directUserMatch->email;
+        }
+
         return '__invalid_login__@invalid.local';
     }
 
