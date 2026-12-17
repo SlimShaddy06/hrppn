@@ -47,16 +47,49 @@ return [
 
     'auth' => [
         'portal_badge' => 'Official HR & Payroll Portal',
+        'organization_name' => 'Pertubuhan Peladang Negeri Terengganu',
+        'authorized_access' => 'Authorized User Access',
         'login_heading' => 'Sign in to HRPPN',
-        'login_subheading' => 'Pertubuhan Peladang Negeri Terengganu (PPN) & PPK Branches',
+        'login_subheading' => 'Enter your credentials to access your organization portal.',
         'login_identifier_label' => 'NRIC No. or Email Address',
         'login_identifier_placeholder' => 'e.g. 900512115123 or Email',
         'login_identifier_helper' => 'Enter your 12-digit NRIC number without \'-\' or your email address.',
         'security_footer' => 'Protected by HTTPS & Two-Factor Authentication',
+        'copyright' => '© :year Pertubuhan Peladang Negeri Terengganu (PPN). All rights reserved.',
         'session_expired_title' => 'Session Expired',
         'session_expired_body' => 'You have been automatically signed out due to inactivity.',
         'account_inactive' => 'Your account is inactive. Please contact the system administrator.',
         'two_factor_required_banner' => 'Two-Factor Authentication (2FA) is mandatory for administrative roles before continuing.',
+        'system_info' => [
+            'section_title' => 'System Overview & Modules',
+            'summary' => 'A centralized platform for human resource management, staffing, attendance, and statutory payroll across PPN headquarters and all PPK branches in Terengganu.',
+            'features' => [
+                'organization' => [
+                    'title' => 'Organization & PPK Branches',
+                    'desc' => 'Unified governance for PPN state headquarters and district PPK branches with branch-scoped data isolation.',
+                ],
+                'hr' => [
+                    'title' => 'Staffing & Service Records',
+                    'desc' => 'Structured employee profiles, appointments, salary increments, and inter-branch transfer workflows.',
+                ],
+                'leave' => [
+                    'title' => 'Leave, Attendance & Claims',
+                    'desc' => 'Online e-Leave, TimeOff, overtime, and expense claims backed by multi-tier supervisor approvals.',
+                ],
+                'payroll' => [
+                    'title' => 'Payroll & Statutory Reporting',
+                    'desc' => 'Monthly payroll runs, PDF payslips, and statutory submissions for EPF, SOCSO, EIS, PCB (LHDN) & EA Forms.',
+                ],
+            ],
+            'meta' => [
+                'scope_label' => 'System Coverage',
+                'scope_value' => 'PPN Terengganu & PPK Branches',
+                'access_label' => 'Sign-In Identifier',
+                'access_value' => '12-Digit NRIC / Official Email',
+                'security_label' => 'Security Controls',
+                'security_value' => 'Role-Based Access & Admin 2FA',
+            ],
+        ],
     ],
 
     'account_profile' => [

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="corpBase" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#071224"/>
+      <stop offset="50%" stop-color="#0c1f3d"/>
+      <stop offset="100%" stop-color="#0a2540"/>
+    </linearGradient>
+
+    <radialGradient id="blueGlow" cx="22%" cy="28%" r="55%">
+      <stop offset="0%" stop-color="#0665d0" stop-opacity="0.30"/>
+      <stop offset="60%" stop-color="#0665d0" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0665d0" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="emeraldGlow" cx="82%" cy="78%" r="50%">
+      <stop offset="0%" stop-color="#0b6e4f" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#0b6e4f" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#0b6e4f" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="glassFacet1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.045"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="glassFacet2" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#60a5fa" stop-opacity="0"/>
+    </linearGradient>
+
+    <pattern id="corpGrid" width="72" height="72" patternUnits="userSpaceOnUse">
+      <path d="M 72 0 L 0 0 0 72" fill="none" stroke="#93c5fd" stroke-opacity="0.045" stroke-width="1"/>
+      <circle cx="0" cy="0" r="1.2" fill="#93c5fd" fill-opacity="0.08"/>
+    </pattern>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#corpBase)"/>
+  <rect width="1920" height="1080" fill="url(#corpGrid)"/>
+  <rect width="1920" height="1080" fill="url(#blueGlow)"/>
+  <rect width="1920" height="1080" fill="url(#emeraldGlow)"/>
+
+  <!-- Architectural diagonal corporate planes -->
+  <polygon points="0,0 760,0 420,1080 0,1080" fill="url(#glassFacet1)"/>
+  <polygon points="1180,0 1920,0 1920,920 840,1080" fill="url(#glassFacet2)"/>
+  <polygon points="1460,0 1920,0 1920,540 1220,1080 1060,1080" fill="url(#glassFacet1)"/>
+
+  <!-- Subtle architectural accent lines -->
+  <line x1="760" y1="0" x2="420" y2="1080" stroke="#93c5fd" stroke-opacity="0.09" stroke-width="1"/>
+  <line x1="1180" y1="0" x2="840" y2="1080" stroke="#60a5fa" stroke-opacity="0.07" stroke-width="1"/>
+  <line x1="1460" y1="0" x2="1060" y2="1080" stroke="#34d399" stroke-opacity="0.06" stroke-width="1"/>
+
+  <!-- Subtle corporate horizon arcs -->
+  <circle cx="1620" cy="180" r="340" fill="none" stroke="#93c5fd" stroke-opacity="0.055" stroke-width="1"/>
+  <circle cx="1620" cy="180" r="460" fill="none" stroke="#93c5fd" stroke-opacity="0.035" stroke-width="1"/>
+  <circle cx="240" cy="920" r="320" fill="none" stroke="#34d399" stroke-opacity="0.05" stroke-width="1"/>
+</svg>

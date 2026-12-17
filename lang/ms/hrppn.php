@@ -47,16 +47,49 @@ return [
 
     'auth' => [
         'portal_badge' => 'Portal Rasmi Sumber Manusia & Gaji',
+        'organization_name' => 'Pertubuhan Peladang Negeri Terengganu',
+        'authorized_access' => 'Akses Pengguna Berdaftar',
         'login_heading' => 'Log Masuk HRPPN',
-        'login_subheading' => 'Pertubuhan Peladang Negeri Terengganu (PPN) & Cawangan PPK',
+        'login_subheading' => 'Sila masukkan maklumat pengenalan anda untuk mengakses sistem.',
         'login_identifier_label' => 'No. Kad Pengenalan atau E-mel',
         'login_identifier_placeholder' => 'cth. 900512115123 atau Emel',
         'login_identifier_helper' => 'Masukkan 12 digit No. Kad Pengenalan tanpa tanda \'-\' atau alamat e-mel anda.',
         'security_footer' => 'Dilindungi sambungan HTTPS & Pengesahan 2FA',
+        'copyright' => '© :year Pertubuhan Peladang Negeri Terengganu (PPN). Hak Cipta Terpelihara.',
         'session_expired_title' => 'Sesi Tamat Tempoh',
         'session_expired_body' => 'Anda telah dilog keluar secara automatik kerana tidak aktif.',
         'account_inactive' => 'Akaun anda tidak aktif. Sila hubungi pentadbir sistem.',
         'two_factor_required_banner' => 'Pengesahan Dua Faktor (2FA) diwajibkan untuk peranan pentadbir sebelum meneruskan.',
+        'system_info' => [
+            'section_title' => 'Maklumat & Keupayaan Sistem',
+            'summary' => 'Platform berpusat bagi pengurusan sumber manusia, perjawatan, kehadiran serta penggajian berkanun untuk ibu pejabat PPN dan seluruh cawangan PPK di Negeri Terengganu.',
+            'features' => [
+                'organization' => [
+                    'title' => 'Organisasi & Cawangan PPK',
+                    'desc' => 'Pengurusan bersepadu ibu pejabat PPN serta cawangan PPK daerah dengan pengasingan data mengikut cawangan.',
+                ],
+                'hr' => [
+                    'title' => 'Perkhidmatan & Profil Staf',
+                    'desc' => 'Rekod peribadi, penempatan jawatan, rekod kenaikan gaji serta pertukaran cawangan secara sistematik.',
+                ],
+                'leave' => [
+                    'title' => 'e-Cuti, Kehadiran & Tuntutan',
+                    'desc' => 'Permohonan cuti tahunan, TimeOff, kerja lebih masa dan tuntutan dengan aliran kelulusan penyelia.',
+                ],
+                'payroll' => [
+                    'title' => 'Penggajian & Laporan Berkanun',
+                    'desc' => 'Pemprosesan gaji bulanan, slip gaji PDF serta caruman KWSP, PERKESO, SIP, PCB (LHDN) & Borang EA.',
+                ],
+            ],
+            'meta' => [
+                'scope_label' => 'Cakupan Sistem',
+                'scope_value' => 'PPN Terengganu & Cawangan PPK',
+                'access_label' => 'Kaedah Log Masuk',
+                'access_value' => 'No. KP (12 Digit) / E-mel Rasmi',
+                'security_label' => 'Kawalan Keselamatan',
+                'security_value' => 'Akses Berperanan & 2FA Pentadbir',
+            ],
+        ],
     ],
 
     'account_profile' => [

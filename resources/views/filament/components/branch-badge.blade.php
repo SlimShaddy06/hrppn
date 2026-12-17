@@ -8,7 +8,7 @@
             <img
                 src="{{ $tenant->getFilamentAvatarUrl() }}"
                 alt="{{ __('hrppn.tenancy.branch_logo_alt') }}"
-                class="h-4 w-4 rounded-full object-cover"
+                class="h-4 w-4 shrink-0 rounded-sm object-cover"
             />
         @endif
         <span>{{ $tenant->code }}</span>

@@ -104,12 +104,27 @@
 .fi-sidebar .fi-tenant-menu-trigger {
     background-color: var(--dm-sidebar-sub);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 0.25rem;
+    border-radius: 0.375rem;
 }
 
 .fi-sidebar .fi-tenant-menu-trigger:hover,
 .fi-sidebar .fi-tenant-menu-trigger:focus-visible {
     background-color: var(--dm-sidebar-active);
+}
+
+.fi-sidebar .fi-tenant-avatar {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.5rem;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.fi-sidebar .fi-tenant-menu-trigger-text {
+    min-width: 0;
+    flex: 1 1 auto;
 }
 
 .fi-sidebar .fi-tenant-menu-trigger-current-tenant-label {
@@ -118,10 +133,15 @@
 
 .fi-sidebar .fi-tenant-menu-trigger-tenant-name {
     color: #dfe4f1;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .fi-sidebar .fi-tenant-menu-trigger > .fi-icon {
     color: #697896;
+    flex-shrink: 0;
 }
 
 .fi-sidebar-nav {
@@ -494,30 +514,37 @@
 }
 
 /* =====================================================================
-   Auth / Simple Layout (Executive Sawah Padi Glassmorphism)
-   Background photo: CC0 Sekinchan_paddy_2.jpg (Slleong / Wikimedia Commons)
+   Auth / Simple Layout (Executive Corporate Portal)
+   Background: /images/login-corporate-bg.svg
    ===================================================================== */
 .fi-simple-layout {
     position: relative;
     min-height: 100dvh;
-    padding: 1.5rem 1rem;
-    background-color: #264131;
+    padding: 4rem 1.25rem 2rem;
+    background-color: #081529;
     background-image:
-        radial-gradient(circle at 50% 45%, rgba(12, 36, 26, 0.14) 0%, rgba(8, 24, 18, 0.42) 100%),
-        linear-gradient(180deg, rgba(16, 48, 34, 0.34) 0%, rgba(14, 42, 28, 0.26) 55%, rgba(10, 32, 22, 0.38) 100%),
-        url('/images/login-sawah-padi.jpg?v=3');
+        radial-gradient(circle at 18% 20%, rgba(6, 101, 208, 0.22) 0%, transparent 48%),
+        radial-gradient(circle at 85% 82%, rgba(11, 110, 79, 0.18) 0%, transparent 45%),
+        url('/images/login-corporate-bg.svg');
     background-size: cover;
     background-position: center center;
     background-repeat: no-repeat;
     background-attachment: fixed;
 }
 
+@media (min-width: 1024px) {
+    .fi-simple-layout {
+        padding: 2rem 1.5rem;
+    }
+}
+
 .dark .fi-simple-layout {
-    background-color: #132819;
+    background-color: #050d1a;
     background-image:
-        radial-gradient(circle at 50% 45%, rgba(10, 28, 19, 0.32) 0%, rgba(8, 20, 16, 0.62) 100%),
-        linear-gradient(180deg, rgba(10, 28, 20, 0.42) 0%, rgba(10, 24, 18, 0.52) 100%),
-        url('/images/login-sawah-padi.jpg?v=3');
+        radial-gradient(circle at 18% 20%, rgba(6, 101, 208, 0.18) 0%, transparent 48%),
+        radial-gradient(circle at 85% 82%, rgba(11, 110, 79, 0.14) 0%, transparent 45%),
+        linear-gradient(180deg, rgba(4, 10, 22, 0.35) 0%, rgba(4, 10, 22, 0.5) 100%),
+        url('/images/login-corporate-bg.svg');
     background-size: cover;
     background-position: center center;
     background-repeat: no-repeat;
@@ -526,11 +553,11 @@
 
 .hrppn-auth-locale-bar {
     position: fixed;
-    top: 1.25rem;
+    top: 1.15rem;
     right: 1.5rem;
-    z-index: 20;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    z-index: 30;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-radius: 0.625rem;
 }
 
@@ -545,14 +572,14 @@
     position: relative;
     overflow: hidden;
     padding: 1.75rem 2.15rem 1.65rem;
-    background-color: rgba(255, 255, 255, 0.94);
+    background-color: rgba(255, 255, 255, 0.96);
     backdrop-filter: blur(16px) saturate(140%);
     -webkit-backdrop-filter: blur(16px) saturate(140%);
-    border: 1px solid rgba(255, 255, 255, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.45);
     border-radius: 1rem;
     box-shadow:
-        0 28px 65px -14px rgba(8, 22, 16, 0.42),
-        0 0 0 1px rgba(15, 23, 42, 0.04);
+        0 30px 70px -15px rgba(3, 10, 24, 0.58),
+        0 0 0 1px rgba(15, 23, 42, 0.08);
 }
 
 .fi-simple-main:not(.fi-width-5xl) {
@@ -565,21 +592,70 @@
     padding: 2rem 2.25rem;
 }
 
+.fi-simple-main:has(.hrppn-login-split) {
+    max-width: 72rem;
+    width: 100%;
+    padding: 0;
+    border-radius: 1.25rem;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background-color: transparent;
+    box-shadow:
+        0 32px 75px -16px rgba(2, 8, 22, 0.68),
+        0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
 .fi-simple-main::before {
     content: '';
     position: absolute;
     inset-inline: 0;
     top: 0;
+    z-index: 10;
     height: 4px;
-    background: linear-gradient(90deg, #0b6e4f 0%, #0665d0 68%, #d97706 100%);
+    background: linear-gradient(90deg, #0b6e4f 0%, #0665d0 62%, #d97706 100%);
 }
 
 .dark .fi-simple-main {
-    background-color: rgba(20, 26, 36, 0.88);
+    background-color: rgba(20, 26, 36, 0.92);
     border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow:
         0 28px 65px -14px rgba(0, 0, 0, 0.72),
         0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.dark .fi-simple-main:has(.hrppn-login-split) {
+    background-color: transparent;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.hrppn-login-info-panel {
+    position: relative;
+    background:
+        radial-gradient(circle at 85% 12%, rgba(6, 101, 208, 0.26) 0%, transparent 48%),
+        radial-gradient(circle at 15% 88%, rgba(11, 110, 79, 0.22) 0%, transparent 50%),
+        linear-gradient(155deg, #0b1c36 0%, #102a4f 52%, #0a1e38 100%);
+    color: #f8fafc;
+}
+
+.hrppn-login-feature-card {
+    background-color: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.hrppn-login-feature-card:hover {
+    background-color: rgba(255, 255, 255, 0.09);
+    border-color: rgba(147, 197, 253, 0.28);
+    transform: translateY(-1px);
+}
+
+.hrppn-login-form-panel {
+    background-color: #ffffff;
+}
+
+.dark .hrppn-login-form-panel {
+    background-color: #161d2b;
 }
 
 .fi-simple-main .fi-simple-header {
@@ -718,25 +794,27 @@ tr:hover .hrppn-table-avatar {
     box-shadow: 0 0 0 3px rgba(6, 101, 208, 0.16);
 }
 
-.fi-simple-main:not(.fi-width-5xl) .fi-form-actions .fi-btn {
+.fi-simple-main:not(.fi-width-5xl) .fi-form-actions .fi-btn,
+.hrppn-login-form-panel .fi-form-actions .fi-btn {
     width: 100%;
-    padding-block: 0.68rem;
+    padding-block: 0.72rem;
     border-radius: 0.55rem;
     font-weight: 600;
-    letter-spacing: 0.01em;
+    letter-spacing: 0.015em;
     background: linear-gradient(135deg, #0665d0 0%, #0550a8 100%);
     box-shadow: 0 8px 20px -6px rgba(6, 101, 208, 0.5);
     transition: transform 150ms ease, box-shadow 150ms ease, filter 150ms ease;
 }
 
-.fi-simple-main:not(.fi-width-5xl) .fi-form-actions .fi-btn:hover {
+.fi-simple-main:not(.fi-width-5xl) .fi-form-actions .fi-btn:hover,
+.hrppn-login-form-panel .fi-form-actions .fi-btn:hover {
     transform: translateY(-1px);
     box-shadow: 0 12px 24px -6px rgba(6, 101, 208, 0.62);
     filter: brightness(1.04);
 }
 
 @media (max-width: 640px) {
-    .fi-simple-main {
+    .fi-simple-main:not(:has(.hrppn-login-split)) {
         padding: 1.75rem 1.35rem 1.5rem;
     }
 

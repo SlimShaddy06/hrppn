@@ -6,9 +6,13 @@ namespace App\Actions\Organization;
 
 use App\Enums\SystemRole;
 use App\Models\Branch;
+use App\Models\ClaimType;
+use App\Models\LeavePolicy;
+use App\Models\LeaveType;
 use App\Models\Role;
 use App\Services\SettingsService;
 use App\Support\BranchContext;
+use Closure;
 use Filament\Facades\Filament;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
@@ -19,6 +23,8 @@ class ProvisionBranchDefaultsAction
     {
         $this->provisionRolesForBranch($branch);
         $this->provisionStarterSettings($branch);
+        $this->provisionLeaveDefaults($branch);
+        $this->provisionClaimDefaults($branch);
     }
 
     public function provisionRolesForBranch(Branch $branch, bool $pruneUnknownRoles = false): void
@@ -94,32 +100,273 @@ class ProvisionBranchDefaultsAction
     public function provisionStarterSettings(Branch $branch): void
     {
         $settings = app(SettingsService::class);
+
+        $this->withoutBranchScoping(function () use ($settings, $branch): void {
+            $settings->set(
+                group: 'organization',
+                key: 'working_hours_per_day',
+                value: 8,
+                branchId: $branch->getKey(),
+                type: 'integer',
+                descriptionMs: 'Bilangan jam bekerja rasmi sehari bagi cawangan ini.',
+                descriptionEn: 'Official working hours per day for this branch.',
+            );
+
+            $settings->set(
+                group: 'general',
+                key: 'branch_display_tagline',
+                value: $branch->name,
+                branchId: $branch->getKey(),
+                type: 'string',
+                descriptionMs: 'Nama paparan cawangan pada dokumen rasmi.',
+                descriptionEn: 'Branch display name on official documents.',
+            );
+        });
+    }
+
+    public function provisionLeaveDefaults(Branch $branch): void
+    {
+        $types = [
+            [
+                'code' => 'AL',
+                'name_ms' => 'Cuti Tahunan',
+                'name_en' => 'Annual Leave',
+                'is_paid' => true,
+                'requires_document' => false,
+                'allow_half_day' => true,
+                'allow_carry_forward' => true,
+                'max_carry_forward_days' => 5.0,
+                'gender_restriction' => null,
+                'default_days' => 14.0,
+            ],
+            [
+                'code' => 'MC',
+                'name_ms' => 'Cuti Sakit',
+                'name_en' => 'Medical Leave',
+                'is_paid' => true,
+                'requires_document' => true,
+                'allow_half_day' => false,
+                'allow_carry_forward' => false,
+                'max_carry_forward_days' => 0.0,
+                'gender_restriction' => null,
+                'default_days' => 14.0,
+            ],
+            [
+                'code' => 'HL',
+                'name_ms' => 'Cuti Hospitalisasi',
+                'name_en' => 'Hospitalization Leave',
+                'is_paid' => true,
+                'requires_document' => true,
+                'allow_half_day' => false,
+                'allow_carry_forward' => false,
+                'max_carry_forward_days' => 0.0,
+                'gender_restriction' => null,
+                'default_days' => 60.0,
+            ],
+            [
+                'code' => 'MAT',
+                'name_ms' => 'Cuti Bersalin',
+                'name_en' => 'Maternity Leave',
+                'is_paid' => true,
+                'requires_document' => true,
+                'allow_half_day' => false,
+                'allow_carry_forward' => false,
+                'max_carry_forward_days' => 0.0,
+                'gender_restriction' => 'female',
+                'default_days' => 98.0,
+            ],
+            [
+                'code' => 'PAT',
+                'name_ms' => 'Cuti Paterniti',
+                'name_en' => 'Paternity Leave',
+                'is_paid' => true,
+                'requires_document' => true,
+                'allow_half_day' => false,
+                'allow_carry_forward' => false,
+                'max_carry_forward_days' => 0.0,
+                'gender_restriction' => 'male',
+                'default_days' => 7.0,
+            ],
+            [
+                'code' => 'EL',
+                'name_ms' => 'Cuti Kecemasan',
+                'name_en' => 'Emergency Leave',
+                'is_paid' => true,
+                'requires_document' => false,
+                'allow_half_day' => true,
+                'allow_carry_forward' => false,
+                'max_carry_forward_days' => 0.0,
+                'gender_restriction' => null,
+                'default_days' => 3.0,
+            ],
+            [
+                'code' => 'CL',
+                'name_ms' => 'Cuti Ehsan / Kematian',
+                'name_en' => 'Compassionate Leave',
+                'is_paid' => true,
+                'requires_document' => false,
+                'allow_half_day' => false,
+                'allow_carry_forward' => false,
+                'max_carry_forward_days' => 0.0,
+                'gender_restriction' => null,
+                'default_days' => 3.0,
+            ],
+            [
+                'code' => 'HAJJ',
+                'name_ms' => 'Cuti Haji / Umrah',
+                'name_en' => 'Hajj / Umrah Leave',
+                'is_paid' => true,
+                'requires_document' => true,
+                'allow_half_day' => false,
+                'allow_carry_forward' => false,
+                'max_carry_forward_days' => 0.0,
+                'gender_restriction' => null,
+                'default_days' => 40.0,
+            ],
+            [
+                'code' => 'UL',
+                'name_ms' => 'Cuti Tanpa Gaji',
+                'name_en' => 'Unpaid Leave',
+                'is_paid' => false,
+                'requires_document' => false,
+                'allow_half_day' => true,
+                'allow_carry_forward' => false,
+                'max_carry_forward_days' => 0.0,
+                'gender_restriction' => null,
+                'default_days' => 0.0,
+            ],
+            [
+                'code' => 'RL',
+                'name_ms' => 'Cuti Gantian',
+                'name_en' => 'Replacement Leave',
+                'is_paid' => true,
+                'requires_document' => false,
+                'allow_half_day' => true,
+                'allow_carry_forward' => false,
+                'max_carry_forward_days' => 0.0,
+                'gender_restriction' => null,
+                'default_days' => 0.0,
+            ],
+        ];
+
+        $this->withoutBranchScoping(function () use ($branch, $types): void {
+            foreach ($types as $typeData) {
+                LeaveType::query()
+                    ->withoutGlobalScope('branch')
+                    ->updateOrCreate(
+                        ['branch_id' => $branch->getKey(), 'code' => $typeData['code']],
+                        array_merge($typeData, [
+                            'branch_id' => $branch->getKey(),
+                            'is_active' => true,
+                        ]),
+                    );
+            }
+
+            /** @var LeaveType $annual */
+            $annual = LeaveType::query()
+                ->withoutGlobalScope('branch')
+                ->where('branch_id', $branch->getKey())
+                ->where('code', 'AL')
+                ->firstOrFail();
+
+            $policies = [
+                ['min_service_years' => 0, 'max_service_years' => 1, 'annual_days' => 14.0],
+                ['min_service_years' => 2, 'max_service_years' => 4, 'annual_days' => 16.0],
+                ['min_service_years' => 5, 'max_service_years' => null, 'annual_days' => 20.0],
+            ];
+
+            foreach ($policies as $policy) {
+                LeavePolicy::query()
+                    ->withoutGlobalScope('branch')
+                    ->updateOrCreate(
+                        [
+                            'branch_id' => $branch->getKey(),
+                            'leave_type_id' => $annual->getKey(),
+                            'employment_type_id' => null,
+                            'min_service_years' => $policy['min_service_years'],
+                        ],
+                        [
+                            'branch_id' => $branch->getKey(),
+                            'max_service_years' => $policy['max_service_years'],
+                            'annual_days' => $policy['annual_days'],
+                            'prorate_new_joiner' => false,
+                            'is_active' => true,
+                        ],
+                    );
+            }
+        });
+    }
+
+    public function provisionClaimDefaults(Branch $branch): void
+    {
+        $claimTypes = [
+            [
+                'code' => 'MILEAGE',
+                'name_ms' => 'Perjalanan / Mileage',
+                'name_en' => 'Mileage / Travel',
+                'is_mileage' => true,
+                'mileage_tiers' => [
+                    ['up_to_km' => 500, 'rate_sen' => 85],
+                    ['up_to_km' => null, 'rate_sen' => 65],
+                ],
+                'annual_limit_sen' => 0,
+                'requires_receipt' => false,
+            ],
+            [
+                'code' => 'MEAL',
+                'name_ms' => 'Elaun Makan Tugas Rasmi',
+                'name_en' => 'Official Meal Allowance',
+                'is_mileage' => false,
+                'annual_limit_sen' => 0,
+                'requires_receipt' => true,
+            ],
+            [
+                'code' => 'LODGING',
+                'name_ms' => 'Penginapan / Hotel',
+                'name_en' => 'Accommodation / Lodging',
+                'is_mileage' => false,
+                'annual_limit_sen' => 0,
+                'requires_receipt' => true,
+            ],
+            [
+                'code' => 'MEDICAL',
+                'name_ms' => 'Tuntutan Perubatan',
+                'name_en' => 'Medical Claim',
+                'is_mileage' => false,
+                'annual_limit_sen' => 150000,
+                'requires_receipt' => true,
+            ],
+        ];
+
+        $this->withoutBranchScoping(function () use ($branch, $claimTypes): void {
+            foreach ($claimTypes as $claimType) {
+                ClaimType::query()
+                    ->withoutGlobalScope('branch')
+                    ->updateOrCreate(
+                        ['branch_id' => $branch->getKey(), 'code' => $claimType['code']],
+                        array_merge($claimType, [
+                            'branch_id' => $branch->getKey(),
+                            'is_active' => true,
+                        ]),
+                    );
+            }
+        });
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    private function withoutBranchScoping(Closure $callback): mixed
+    {
         $previousTenant = Filament::getTenant();
 
         try {
             Filament::setTenant(null, isQuiet: true);
 
-            app(BranchContext::class)->withoutTenancy(function () use ($settings, $branch): void {
-                $settings->set(
-                    group: 'organization',
-                    key: 'working_hours_per_day',
-                    value: 8,
-                    branchId: $branch->getKey(),
-                    type: 'integer',
-                    descriptionMs: 'Bilangan jam bekerja rasmi sehari bagi cawangan ini.',
-                    descriptionEn: 'Official working hours per day for this branch.',
-                );
-
-                $settings->set(
-                    group: 'general',
-                    key: 'branch_display_tagline',
-                    value: $branch->name,
-                    branchId: $branch->getKey(),
-                    type: 'string',
-                    descriptionMs: 'Nama paparan cawangan pada dokumen rasmi.',
-                    descriptionEn: 'Branch display name on official documents.',
-                );
-            });
+            return app(BranchContext::class)->withoutTenancy($callback);
         } finally {
             Filament::setTenant($previousTenant, isQuiet: true);
         }

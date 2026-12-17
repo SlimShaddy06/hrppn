@@ -86,6 +86,7 @@ class ApplyTimeOff extends Page
                 ->withoutGlobalScope('branch')
                 ->where('branch_id', $employment->branch_id)
                 ->where('is_active', true)
+                ->where('allow_half_day', true)
                 ->orderBy('id')
                 ->value('id');
         }
@@ -120,6 +121,7 @@ class ApplyTimeOff extends Page
                                 ->withoutGlobalScope('branch')
                                 ->where('branch_id', $branchId)
                                 ->where('is_active', true)
+                                ->where('allow_half_day', true)
                                 ->get()
                                 ->mapWithKeys(fn (LeaveType $type): array => [$type->getKey() => $type->localized_name])
                                 ->all())

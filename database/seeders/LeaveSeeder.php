@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Actions\Organization\ProvisionBranchDefaultsAction;
 use App\Enums\EmploymentStatus;
 use App\Models\Branch;
 use App\Models\Employment;
@@ -29,155 +30,14 @@ class LeaveSeeder extends Seeder
 
         $branches = Branch::query()->where('is_active', true)->get();
 
+        $provisioner = app(ProvisionBranchDefaultsAction::class);
+
         foreach ($branches as $branch) {
             app(BranchContext::class)->setBranch($branch);
-
-            $types = [
-                [
-                    'code' => 'AL',
-                    'name_ms' => 'Cuti Tahunan',
-                    'name_en' => 'Annual Leave',
-                    'is_paid' => true,
-                    'requires_document' => false,
-                    'allow_half_day' => true,
-                    'allow_carry_forward' => true,
-                    'max_carry_forward_days' => 5.0,
-                    'gender_restriction' => null,
-                    'default_days' => 14.0,
-                ],
-                [
-                    'code' => 'MC',
-                    'name_ms' => 'Cuti Sakit',
-                    'name_en' => 'Medical Leave',
-                    'is_paid' => true,
-                    'requires_document' => true,
-                    'allow_half_day' => false,
-                    'allow_carry_forward' => false,
-                    'max_carry_forward_days' => 0.0,
-                    'gender_restriction' => null,
-                    'default_days' => 14.0,
-                ],
-                [
-                    'code' => 'HL',
-                    'name_ms' => 'Cuti Hospitalisasi',
-                    'name_en' => 'Hospitalization Leave',
-                    'is_paid' => true,
-                    'requires_document' => true,
-                    'allow_half_day' => false,
-                    'allow_carry_forward' => false,
-                    'max_carry_forward_days' => 0.0,
-                    'gender_restriction' => null,
-                    'default_days' => 60.0,
-                ],
-                [
-                    'code' => 'MAT',
-                    'name_ms' => 'Cuti Bersalin',
-                    'name_en' => 'Maternity Leave',
-                    'is_paid' => true,
-                    'requires_document' => true,
-                    'allow_half_day' => false,
-                    'allow_carry_forward' => false,
-                    'max_carry_forward_days' => 0.0,
-                    'gender_restriction' => 'female',
-                    'default_days' => 98.0,
-                ],
-                [
-                    'code' => 'PAT',
-                    'name_ms' => 'Cuti Paterniti',
-                    'name_en' => 'Paternity Leave',
-                    'is_paid' => true,
-                    'requires_document' => true,
-                    'allow_half_day' => false,
-                    'allow_carry_forward' => false,
-                    'max_carry_forward_days' => 0.0,
-                    'gender_restriction' => 'male',
-                    'default_days' => 7.0,
-                ],
-                [
-                    'code' => 'EL',
-                    'name_ms' => 'Cuti Kecemasan',
-                    'name_en' => 'Emergency Leave',
-                    'is_paid' => true,
-                    'requires_document' => false,
-                    'allow_half_day' => true,
-                    'allow_carry_forward' => false,
-                    'max_carry_forward_days' => 0.0,
-                    'gender_restriction' => null,
-                    'default_days' => 3.0,
-                ],
-                [
-                    'code' => 'CL',
-                    'name_ms' => 'Cuti Ehsan / Kematian',
-                    'name_en' => 'Compassionate Leave',
-                    'is_paid' => true,
-                    'requires_document' => false,
-                    'allow_half_day' => false,
-                    'allow_carry_forward' => false,
-                    'max_carry_forward_days' => 0.0,
-                    'gender_restriction' => null,
-                    'default_days' => 3.0,
-                ],
-                [
-                    'code' => 'HAJJ',
-                    'name_ms' => 'Cuti Haji / Umrah',
-                    'name_en' => 'Hajj / Umrah Leave',
-                    'is_paid' => true,
-                    'requires_document' => true,
-                    'allow_half_day' => false,
-                    'allow_carry_forward' => false,
-                    'max_carry_forward_days' => 0.0,
-                    'gender_restriction' => null,
-                    'default_days' => 40.0,
-                ],
-                [
-                    'code' => 'UL',
-                    'name_ms' => 'Cuti Tanpa Gaji',
-                    'name_en' => 'Unpaid Leave',
-                    'is_paid' => false,
-                    'requires_document' => false,
-                    'allow_half_day' => true,
-                    'allow_carry_forward' => false,
-                    'max_carry_forward_days' => 0.0,
-                    'gender_restriction' => null,
-                    'default_days' => 0.0,
-                ],
-                [
-                    'code' => 'RL',
-                    'name_ms' => 'Cuti Gantian',
-                    'name_en' => 'Replacement Leave',
-                    'is_paid' => true,
-                    'requires_document' => false,
-                    'allow_half_day' => true,
-                    'allow_carry_forward' => false,
-                    'max_carry_forward_days' => 0.0,
-                    'gender_restriction' => null,
-                    'default_days' => 0.0,
-                ],
-            ];
-
-            foreach ($types as $typeData) {
-                LeaveType::query()->updateOrCreate(
-                    ['branch_id' => $branch->getKey(), 'code' => $typeData['code']],
-                    array_merge($typeData, ['is_active' => true]),
-                );
-            }
+            $provisioner->provisionLeaveDefaults($branch);
 
             /** @var LeaveType $annual */
             $annual = LeaveType::query()->where('code', 'AL')->firstOrFail();
-
-            // Service-year tiers (Employment Act 1955 enhanced defaults)
-            LeavePolicy::query()->updateOrCreate(
-                ['branch_id' => $branch->getKey(), 'leave_type_id' => $annual->getKey(), 'employment_type_id' => null, 'min_service_years' => 0],
-                ['max_service_years' => 1, 'annual_days' => 14.0, 'prorate_new_joiner' => false, 'is_active' => true],
-            );
-            LeavePolicy::query()->updateOrCreate(
-                ['branch_id' => $branch->getKey(), 'leave_type_id' => $annual->getKey(), 'employment_type_id' => null, 'min_service_years' => 2],
-                ['max_service_years' => 4, 'annual_days' => 16.0, 'prorate_new_joiner' => false, 'is_active' => true],
-            );
-            LeavePolicy::query()->updateOrCreate(
-                ['branch_id' => $branch->getKey(), 'leave_type_id' => $annual->getKey(), 'employment_type_id' => null, 'min_service_years' => 5],
-                ['max_service_years' => null, 'annual_days' => 20.0, 'prorate_new_joiner' => false, 'is_active' => true],
-            );
 
             /** @var array<string, array{entitled_days: int, used_days: int}> $ppnQuotas */
             $ppnQuotas = [];

@@ -13,11 +13,21 @@ use Filament\Auth\Pages\Login as BaseLogin;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
+use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
 use SensitiveParameter;
 
 class Login extends BaseLogin
 {
+    protected string $view = 'filament.pages.auth.login';
+
+    protected Width|string|null $maxContentWidth = Width::FiveExtraLarge;
+
+    public function hasLogo(): bool
+    {
+        return false;
+    }
+
     public function authenticate(): ?LoginResponse
     {
         $response = parent::authenticate();

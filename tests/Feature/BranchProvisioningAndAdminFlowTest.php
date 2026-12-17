@@ -4,16 +4,23 @@ declare(strict_types=1);
 
 use App\Enums\BranchType;
 use App\Enums\SystemRole;
+use App\Filament\Pages\ApplyTimeOff;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Resources\Branches\Pages\CreateBranch;
 use App\Filament\Resources\Employments\Pages\CreateEmployment;
 use App\Filament\Resources\Employments\Pages\EditEmployment;
 use App\Filament\Resources\Employments\Pages\ListEmployments;
+use App\Filament\Resources\MyClaims\Pages\CreateMyClaim;
+use App\Filament\Resources\MyLeaves\Pages\CreateMyLeave;
+use App\Filament\Resources\MyOvertimes\Pages\CreateMyOvertime;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Models\Branch;
+use App\Models\ClaimType;
 use App\Models\Department;
 use App\Models\Employment;
 use App\Models\EmploymentType;
+use App\Models\LeavePolicy;
+use App\Models\LeaveType;
 use App\Models\Position;
 use App\Models\User;
 use App\Support\BranchContext;
@@ -25,6 +32,7 @@ use Database\Seeders\UserSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -335,4 +343,210 @@ it('allows branch admin on a new branch to add department and position inline in
     $staff = Employment::query()->where('staff_no', 'PPKBAGANDATUK-0001')->firstOrFail();
     expect($staff->department_id)->toBe($finDept->getKey());
     expect($staff->position_id)->toBe($accPos->getKey());
+});
+
+it('renders inline SVG branch avatars without external ui-avatars and restores uploaded branch logos from logo_data', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
+    $superAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    $ppnAvatar = $ppn->getFilamentAvatarUrl();
+    $besutAvatar = $besut->getFilamentAvatarUrl();
+
+    expect($ppnAvatar)->toStartWith('data:image/svg+xml;utf8,');
+    expect(urldecode((string) $ppnAvatar))->toContain('>PPN<');
+    expect($besutAvatar)->toStartWith('data:image/svg+xml;utf8,');
+    expect(urldecode((string) $besutAvatar))->toContain('>BE<');
+
+    $response = $this->actingAs($superAdmin)
+        ->get("/admin/{$ppn->code}")
+        ->assertOk()
+        ->assertSee('data:image/svg+xml;utf8,', false);
+
+    preg_match('/<img[^>]+fi-tenant-avatar[^>]*>/is', $response->getContent(), $tenantAvatarTag);
+    expect($tenantAvatarTag[0] ?? '')->toContain('data:image/svg+xml;utf8,');
+    expect($tenantAvatarTag[0] ?? '')->not->toContain('ui-avatars.com');
+
+    Storage::fake('public');
+    $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    Storage::disk('public')->put('branch-logos/ppn-test.png', $pngBytes);
+
+    $ppn->update(['logo_path' => 'branch-logos/ppn-test.png']);
+    expect($ppn->fresh()?->logo_data)->not->toBeNull();
+
+    // Simulate ephemeral filesystem wipe and confirm avatar URL restores the file from logo_data
+    Storage::disk('public')->delete('branch-logos/ppn-test.png');
+    expect(Storage::disk('public')->exists('branch-logos/ppn-test.png'))->toBeFalse();
+
+    $restoredUrl = $ppn->fresh()?->getFilamentAvatarUrl();
+    expect($restoredUrl)->toContain('branch-logos/ppn-test.png');
+    expect(Storage::disk('public')->exists('branch-logos/ppn-test.png'))->toBeTrue();
+});
+
+it('provisions leave types, leave policies, and claim types for new branches so staff can apply for leave immediately', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
+    $superAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    $this->actingAs($superAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    Livewire::test(CreateBranch::class)
+        ->fillForm([
+            'type' => BranchType::PPK->value,
+            'code' => 'PPKDUNGUN',
+            'name' => 'PPK Dungun',
+            'state_code' => 'TRG',
+            'is_active' => true,
+            'weekend_days' => ['friday', 'saturday'],
+            'create_branch_admin' => true,
+            'admin_name' => 'Admin Dungun',
+            'admin_ic_no' => '860412-11-5011',
+            'admin_email' => 'admin.dungun@ppn.test',
+            'admin_password' => 'Dungun@2026!',
+            'admin_password_confirmation' => 'Dungun@2026!',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    /** @var Branch $dungun */
+    $dungun = Branch::query()->where('code', 'PPKDUNGUN')->firstOrFail();
+    /** @var User $dungunAdmin */
+    $dungunAdmin = User::query()
+        ->withoutGlobalScopes()
+        ->where('email', 'admin.dungun@ppn.test')
+        ->firstOrFail();
+
+    expect(LeaveType::query()->withoutGlobalScope('branch')->where('branch_id', $dungun->getKey())->count())->toBe(10);
+    expect(LeavePolicy::query()->withoutGlobalScope('branch')->where('branch_id', $dungun->getKey())->count())->toBe(3);
+    expect(ClaimType::query()->withoutGlobalScope('branch')->where('branch_id', $dungun->getKey())->count())->toBe(4);
+
+    // Dungun admin registers a staff member with login account in PPKDUNGUN
+    $this->actingAs($dungunAdmin);
+    Filament::setTenant($dungun);
+    app(BranchContext::class)->setBranch($dungun);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($dungun->getKey());
+
+    Livewire::test(ListEmployments::class)
+        ->mountAction('addStaff')
+        ->callAction(
+            TestAction::make('createOption')->schemaComponent('department_id', 'mountedActionSchema0'),
+            data: ['name_ms' => 'Pentadbiran', 'code' => 'ADM'],
+        )
+        ->callAction(
+            TestAction::make('createOption')->schemaComponent('position_id', 'mountedActionSchema0'),
+            data: ['name_ms' => 'Kerani', 'code' => 'CLK'],
+        )
+        ->fillForm([
+            'full_name' => 'Staf Dungun Satu',
+            'ic_no' => '940512-11-5331',
+            'phone' => '019-4445566',
+            'personal_email' => 'staf1.dungun@ppn.test',
+            'employment_type_id' => $permanent->getKey(),
+            'joined_at' => '2026-01-01',
+            'current_basic_salary_rm' => '2200.00',
+            'create_login_account' => true,
+            'email' => 'staf1.dungun@ppn.test',
+            'role_name' => SystemRole::Staff->value,
+            'password' => 'StafDungun@2026!',
+            'password_confirmation' => 'StafDungun@2026!',
+        ])
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+
+    /** @var User $staffUser */
+    $staffUser = User::query()
+        ->withoutGlobalScopes()
+        ->where('email', 'staf1.dungun@ppn.test')
+        ->firstOrFail();
+
+    // Staff user opens /admin/PPKDUNGUN/my-leaves/create and sees leave types
+    $this->actingAs($staffUser);
+    Filament::setTenant($dungun);
+    app(BranchContext::class)->setBranch($dungun);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($dungun->getKey());
+
+    /** @var LeaveType $annualLeave */
+    $annualLeave = LeaveType::query()->where('code', 'AL')->firstOrFail();
+
+    $this->get("/admin/{$dungun->code}/my-leaves/create")
+        ->assertOk()
+        ->assertSee('Cuti Tahunan');
+
+    Livewire::test(CreateMyLeave::class)
+        ->fillForm([
+            'leave_type_id' => $annualLeave->getKey(),
+            'start_date' => '2026-12-21',
+            'end_date' => '2026-12-21',
+            'is_half_day' => false,
+            'reason' => 'Urusan keluarga',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    // Staff user opens /admin/PPKDUNGUN/my-claims/create and sees claim types
+    /** @var ClaimType $mileageClaim */
+    $mileageClaim = ClaimType::query()->where('code', 'MILEAGE')->firstOrFail();
+
+    $this->get("/admin/{$dungun->code}/my-claims/create")
+        ->assertOk()
+        ->assertSee('Perjalanan / Mileage');
+
+    Livewire::test(CreateMyClaim::class)
+        ->fillForm([
+            'title' => 'Tuntutan Perjalanan Dungun',
+            'claim_month' => 12,
+            'claim_year' => 2026,
+            'pay_with_payroll' => true,
+            'items' => [
+                [
+                    'claim_type_id' => $mileageClaim->getKey(),
+                    'expense_date' => '2026-12-10',
+                    'description' => 'Lawatan tapak ladang',
+                    'distance_km' => 40,
+                ],
+            ],
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    // Staff user opens /admin/PPKDUNGUN/apply-time-off and sees half-day leave types (not MC)
+    $this->get("/admin/{$dungun->code}/apply-time-off")
+        ->assertOk()
+        ->assertSee('Cuti Tahunan')
+        ->assertDontSee('Cuti Sakit');
+
+    Livewire::test(ApplyTimeOff::class)
+        ->fillForm([
+            'leave_type_id' => $annualLeave->getKey(),
+            'work_date' => '2026-12-22',
+            'half_day_period' => 'morning',
+            'reason' => 'Urusan bank pagi',
+        ])
+        ->call('submit')
+        ->assertHasNoFormErrors();
+
+    // Staff user opens /admin/PPKDUNGUN/my-overtimes/create and submits overtime
+    $this->get("/admin/{$dungun->code}/my-overtimes/create")
+        ->assertOk();
+
+    Livewire::test(CreateMyOvertime::class)
+        ->fillForm([
+            'work_date' => '2026-12-14',
+            'hours' => 2.0,
+            'reason' => 'Kerja tutup akaun',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
 });

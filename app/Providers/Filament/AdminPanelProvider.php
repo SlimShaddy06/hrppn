@@ -206,12 +206,6 @@ class AdminPanelProvider extends PanelProvider
                     : '',
             )
             ->renderHook(
-                PanelsRenderHook::SIMPLE_PAGE_START,
-                fn (): View|string => request()->routeIs('filament.admin.auth.login')
-                    ? view('filament.components.login-branding')
-                    : '',
-            )
-            ->renderHook(
                 PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
                 fn () => view('filament.components.login-footer'),
             )
