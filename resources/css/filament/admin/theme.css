@@ -514,17 +514,18 @@
 }
 
 /* =====================================================================
-   Auth / Simple Layout (Executive Corporate Portal)
+   Auth / Simple Layout (Executive Peladang Corporate Portal)
+   Palette from peladang-logo.png: Leaf Green (#54a860), Crimson (#cc183c), Paddy Gold (#a8a86c)
    Background: /images/login-corporate-bg.svg
    ===================================================================== */
 .fi-simple-layout {
     position: relative;
     min-height: 100dvh;
     padding: 4rem 1.25rem 2rem;
-    background-color: #081529;
+    background-color: #071c12;
     background-image:
-        radial-gradient(circle at 18% 20%, rgba(6, 101, 208, 0.22) 0%, transparent 48%),
-        radial-gradient(circle at 85% 82%, rgba(11, 110, 79, 0.18) 0%, transparent 45%),
+        radial-gradient(circle at 18% 20%, rgba(84, 168, 96, 0.20) 0%, transparent 48%),
+        radial-gradient(circle at 85% 82%, rgba(168, 168, 108, 0.16) 0%, transparent 45%),
         url('/images/login-corporate-bg.svg');
     background-size: cover;
     background-position: center center;
@@ -539,11 +540,11 @@
 }
 
 .dark .fi-simple-layout {
-    background-color: #050d1a;
+    background-color: #05130c;
     background-image:
-        radial-gradient(circle at 18% 20%, rgba(6, 101, 208, 0.18) 0%, transparent 48%),
-        radial-gradient(circle at 85% 82%, rgba(11, 110, 79, 0.14) 0%, transparent 45%),
-        linear-gradient(180deg, rgba(4, 10, 22, 0.35) 0%, rgba(4, 10, 22, 0.5) 100%),
+        radial-gradient(circle at 18% 20%, rgba(84, 168, 96, 0.16) 0%, transparent 48%),
+        radial-gradient(circle at 85% 82%, rgba(168, 168, 108, 0.12) 0%, transparent 45%),
+        linear-gradient(180deg, rgba(4, 16, 10, 0.35) 0%, rgba(4, 16, 10, 0.5) 100%),
         url('/images/login-corporate-bg.svg');
     background-size: cover;
     background-position: center center;
@@ -561,10 +562,14 @@
     border-radius: 0.625rem;
 }
 
+.hrppn-auth-locale-bar button.bg-primary-600 {
+    background-color: #1f6f37 !important;
+}
+
 .hrppn-crest-badge {
-    background: linear-gradient(135deg, #0b6e4f 0%, #0665d0 100%);
+    background: linear-gradient(135deg, #cc183c 0%, #1f6f37 100%);
     box-shadow:
-        0 10px 22px -6px rgba(6, 101, 208, 0.42),
+        0 10px 22px -6px rgba(31, 111, 55, 0.42),
         inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
@@ -578,7 +583,7 @@
     border: 1px solid rgba(255, 255, 255, 0.45);
     border-radius: 1rem;
     box-shadow:
-        0 30px 70px -15px rgba(3, 10, 24, 0.58),
+        0 30px 70px -15px rgba(3, 18, 10, 0.58),
         0 0 0 1px rgba(15, 23, 42, 0.08);
 }
 
@@ -597,10 +602,10 @@
     width: 100%;
     padding: 0;
     border-radius: 1.25rem;
-    border: 1px solid rgba(148, 163, 184, 0.24);
+    border: 1px solid rgba(168, 168, 108, 0.28);
     background-color: transparent;
     box-shadow:
-        0 32px 75px -16px rgba(2, 8, 22, 0.68),
+        0 32px 75px -16px rgba(2, 16, 8, 0.72),
         0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
@@ -611,7 +616,7 @@
     top: 0;
     z-index: 10;
     height: 4px;
-    background: linear-gradient(90deg, #0b6e4f 0%, #0665d0 62%, #d97706 100%);
+    background: linear-gradient(90deg, #cc183c 0%, #54a860 55%, #a8a86c 100%);
 }
 
 .dark .fi-simple-main {
@@ -624,21 +629,22 @@
 
 .dark .fi-simple-main:has(.hrppn-login-split) {
     background-color: transparent;
-    border-color: rgba(255, 255, 255, 0.12);
+    border-color: rgba(168, 168, 108, 0.22);
 }
 
 .hrppn-login-info-panel {
     position: relative;
     background:
-        radial-gradient(circle at 85% 12%, rgba(6, 101, 208, 0.26) 0%, transparent 48%),
-        radial-gradient(circle at 15% 88%, rgba(11, 110, 79, 0.22) 0%, transparent 50%),
-        linear-gradient(155deg, #0b1c36 0%, #102a4f 52%, #0a1e38 100%);
+        radial-gradient(circle at 86% 10%, rgba(204, 24, 60, 0.16) 0%, transparent 42%),
+        radial-gradient(circle at 18% 85%, rgba(84, 168, 96, 0.24) 0%, transparent 50%),
+        radial-gradient(circle at 75% 65%, rgba(168, 168, 108, 0.14) 0%, transparent 46%),
+        linear-gradient(155deg, #0b2619 0%, #113a27 52%, #092015 100%);
     color: #f8fafc;
 }
 
 .hrppn-login-feature-card {
     background-color: rgba(255, 255, 255, 0.055);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(168, 168, 108, 0.18);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
@@ -646,16 +652,16 @@
 
 .hrppn-login-feature-card:hover {
     background-color: rgba(255, 255, 255, 0.09);
-    border-color: rgba(147, 197, 253, 0.28);
+    border-color: rgba(168, 168, 108, 0.38);
     transform: translateY(-1px);
 }
 
 .hrppn-login-form-panel {
-    background-color: #ffffff;
+    background-color: #fcfbf7;
 }
 
 .dark .hrppn-login-form-panel {
-    background-color: #161d2b;
+    background-color: #151e1a;
 }
 
 .fi-simple-main .fi-simple-header {
@@ -791,7 +797,8 @@ tr:hover .hrppn-table-avatar {
 }
 
 .fi-simple-main .fi-input-wrp:focus-within {
-    box-shadow: 0 0 0 3px rgba(6, 101, 208, 0.16);
+    box-shadow: 0 0 0 3px rgba(84, 168, 96, 0.22);
+    --tw-ring-color: #2f7d44;
 }
 
 .fi-simple-main:not(.fi-width-5xl) .fi-form-actions .fi-btn,
@@ -801,16 +808,16 @@ tr:hover .hrppn-table-avatar {
     border-radius: 0.55rem;
     font-weight: 600;
     letter-spacing: 0.015em;
-    background: linear-gradient(135deg, #0665d0 0%, #0550a8 100%);
-    box-shadow: 0 8px 20px -6px rgba(6, 101, 208, 0.5);
+    background: linear-gradient(135deg, #257a3e 0%, #185c2d 100%);
+    box-shadow: 0 8px 20px -6px rgba(24, 92, 45, 0.5);
     transition: transform 150ms ease, box-shadow 150ms ease, filter 150ms ease;
 }
 
 .fi-simple-main:not(.fi-width-5xl) .fi-form-actions .fi-btn:hover,
 .hrppn-login-form-panel .fi-form-actions .fi-btn:hover {
     transform: translateY(-1px);
-    box-shadow: 0 12px 24px -6px rgba(6, 101, 208, 0.62);
-    filter: brightness(1.04);
+    box-shadow: 0 12px 24px -6px rgba(24, 92, 45, 0.62);
+    filter: brightness(1.06);
 }
 
 @media (max-width: 640px) {
