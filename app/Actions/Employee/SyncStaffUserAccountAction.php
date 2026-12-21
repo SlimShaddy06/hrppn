@@ -20,7 +20,7 @@ class SyncStaffUserAccountAction
 {
     /**
      * @param  array{
-     *   mode: string,
+     *   mode?: string|null,
      *   existing_user_id?: int|string|null,
      *   name?: string|null,
      *   email?: string|null,
@@ -45,7 +45,9 @@ class SyncStaffUserAccountAction
 
         return DB::transaction(function () use ($employment, $branch, $data, $roleName, $isActive): User {
             $employee = $employment->employee;
-            $mode = $data['mode'];
+            $mode = is_string($data['mode'] ?? null) && $data['mode'] !== ''
+                ? $data['mode']
+                : 'create';
 
             if ($mode === 'link') {
                 $existingId = (int) ($data['existing_user_id'] ?? 0);
@@ -111,6 +113,7 @@ class SyncStaffUserAccountAction
             $user->syncRoles([$roleName]);
 
             app(PermissionRegistrar::class)->forgetCachedPermissions();
+            $employee->setRelation('user', $user);
 
             return $user;
         });
@@ -119,6 +122,7 @@ class SyncStaffUserAccountAction
     public function unlink(Employment $employment): void
     {
         $employment->employee->update(['user_id' => null]);
+        $employment->employee->unsetRelation('user');
     }
 
     /**

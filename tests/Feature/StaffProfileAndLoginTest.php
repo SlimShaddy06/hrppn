@@ -22,6 +22,7 @@ use App\Support\MalaysianIcParser;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\PermissionRegistrar;
@@ -181,6 +182,48 @@ it('auto-populates staff profile personal_email and displays NRIC when PPK/PPN a
     $createdUser = User::query()->where('email', $profileEmail)->first();
     expect($createdUser)->not->toBeNull();
     expect($employment->employee->fresh()?->user_id)->toBe($createdUser?->getKey());
+});
+
+it('allows super admin to reset an existing linked staff user password from ViewEmployment without mode key error', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
+
+    /** @var Employment $employment */
+    $employment = Employment::query()
+        ->withoutGlobalScope('branch')
+        ->where('branch_id', $ppn->getKey())
+        ->orderBy('id')
+        ->firstOrFail();
+
+    $linkedUser = User::query()->create([
+        'name' => $employment->employee->full_name,
+        'email' => 'linked.staff.reset@ppn.test',
+        'password' => 'OldPass@2026!',
+        'locale' => 'ms',
+        'is_active' => true,
+    ]);
+    $linkedUser->branches()->sync([$ppn->getKey() => ['is_default' => true]]);
+    $employment->employee->update(['user_id' => $linkedUser->getKey()]);
+    $employment->refresh();
+
+    $this->actingAs($superAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    Livewire::test(ViewEmployment::class, ['record' => $employment->getRouteKey()])
+        ->set('activeSection', 'app_setting')
+        ->mountAction('manageStaffLogin')
+        ->setActionData([
+            'password' => 'NewReset@2026!',
+        ])
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+
+    expect(Hash::check('NewReset@2026!', $linkedUser->fresh()->password))->toBeTrue();
 });
 
 it('resizes, center-crops to square, and compresses oversized staff photos automatically', function (): void {

@@ -674,6 +674,7 @@ return [
                 'account_email' => 'Login Email',
                 'password_new' => 'Login Password (min. 10 chars)',
                 'password_reset' => 'New Password (leave blank to keep current)',
+                'password_helper' => 'Minimum 10 characters including uppercase, lowercase, numbers, and symbols.',
                 'role_helper' => 'Choose the "User" role for regular staff so they only see personal self-service menus (Payslips, Claims, Check-In, Leave, Profile).',
                 'is_active' => 'Allow Login (Active)',
                 'saved_notice' => 'Staff login account updated (:email).',

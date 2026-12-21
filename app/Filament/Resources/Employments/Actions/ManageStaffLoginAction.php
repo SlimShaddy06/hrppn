@@ -158,6 +158,7 @@ final class ManageStaffLoginAction
                             : __('hrppn.resources.employment.login_account.password_new'))
                         ->password()
                         ->revealable()
+                        ->helperText(__('hrppn.resources.employment.login_account.password_helper'))
                         ->rule(Password::defaults())
                         ->required(fn (Get $get): bool => $linkedUser === null && $get('mode') !== 'link')
                         ->visible(fn (Get $get): bool => $linkedUser !== null || $get('mode') !== 'link'),

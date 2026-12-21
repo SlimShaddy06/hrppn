@@ -674,6 +674,7 @@ return [
                 'account_email' => 'E-mel Log Masuk',
                 'password_new' => 'Kata Laluan Log Masuk (min. 10 aksara)',
                 'password_reset' => 'Kata Laluan Baharu (kosongkan jika tidak mahu tukar)',
+                'password_helper' => 'Minimum 10 aksara termasuk huruf besar, huruf kecil, nombor dan simbol.',
                 'role_helper' => 'Pilih peranan "User" untuk staf biasa supaya hanya nampak menu peribadi (Slip Gaji, Claim, Check-In, Cuti, Profil).',
                 'is_active' => 'Benarkan Log Masuk (Aktif)',
                 'saved_notice' => 'Akaun log masuk staf berjaya dikemaskini (:email).',
