@@ -336,6 +336,14 @@ class ProvisionBranchDefaultsAction
                 'annual_limit_sen' => 150000,
                 'requires_receipt' => true,
             ],
+            [
+                'code' => 'OTHER',
+                'name_ms' => 'Lain-lain',
+                'name_en' => 'Others',
+                'is_mileage' => false,
+                'annual_limit_sen' => 0,
+                'requires_receipt' => false,
+            ],
         ];
 
         $this->withoutBranchScoping(function () use ($branch, $claimTypes): void {

@@ -430,7 +430,7 @@ it('provisions leave types, leave policies, and claim types for new branches so 
 
     expect(LeaveType::query()->withoutGlobalScope('branch')->where('branch_id', $dungun->getKey())->count())->toBe(10);
     expect(LeavePolicy::query()->withoutGlobalScope('branch')->where('branch_id', $dungun->getKey())->count())->toBe(3);
-    expect(ClaimType::query()->withoutGlobalScope('branch')->where('branch_id', $dungun->getKey())->count())->toBe(4);
+    expect(ClaimType::query()->withoutGlobalScope('branch')->where('branch_id', $dungun->getKey())->count())->toBe(5);
 
     // Dungun admin registers a staff member with login account in PPKDUNGUN
     $this->actingAs($dungunAdmin);
@@ -501,7 +501,8 @@ it('provisions leave types, leave policies, and claim types for new branches so 
 
     $this->get("/admin/{$dungun->code}/my-claims/create")
         ->assertOk()
-        ->assertSee('Perjalanan / Mileage');
+        ->assertSee('Perjalanan / Mileage')
+        ->assertSee('Lain-lain');
 
     Livewire::test(CreateMyClaim::class)
         ->fillForm([
