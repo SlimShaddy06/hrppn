@@ -522,10 +522,10 @@
     position: relative;
     min-height: 100dvh;
     padding: 4rem 1.25rem 2rem;
-    background-color: #f7faf7;
+    background-color: #081529;
     background-image:
-        radial-gradient(circle at 15% 18%, rgba(84, 168, 96, 0.09) 0%, transparent 45%),
-        radial-gradient(circle at 86% 84%, rgba(168, 168, 108, 0.10) 0%, transparent 45%),
+        radial-gradient(circle at 18% 20%, rgba(6, 101, 208, 0.22) 0%, transparent 48%),
+        radial-gradient(circle at 85% 82%, rgba(11, 110, 79, 0.18) 0%, transparent 45%),
         url('/images/login-corporate-bg.svg');
     background-size: cover;
     background-position: center center;
@@ -540,12 +540,11 @@
 }
 
 .dark .fi-simple-layout {
-    background-color: #05130c;
+    background-color: #07152b;
     background-image:
-        radial-gradient(circle at 18% 20%, rgba(84, 168, 96, 0.16) 0%, transparent 48%),
-        radial-gradient(circle at 85% 82%, rgba(168, 168, 108, 0.12) 0%, transparent 45%),
-        linear-gradient(180deg, rgba(4, 16, 10, 0.35) 0%, rgba(4, 16, 10, 0.5) 100%),
-        url('/images/login-corporate-bg-dark.svg');
+        radial-gradient(circle at 18% 20%, rgba(6, 101, 208, 0.22) 0%, transparent 48%),
+        radial-gradient(circle at 85% 82%, rgba(11, 110, 79, 0.16) 0%, transparent 45%),
+        url('/images/login-corporate-bg.svg');
     background-size: cover;
     background-position: center center;
     background-repeat: no-repeat;
@@ -598,14 +597,14 @@
 }
 
 .fi-simple-main:has(.hrppn-login-split) {
-    max-width: 72rem;
+    max-width: 54rem;
     width: 100%;
     padding: 0;
-    border-radius: 1.25rem;
+    border-radius: 1.125rem;
     border: 1px solid rgba(20, 73, 45, 0.14);
     background-color: #ffffff;
     box-shadow:
-        0 28px 65px -15px rgba(15, 41, 28, 0.20),
+        0 24px 55px -15px rgba(15, 41, 28, 0.18),
         0 8px 24px -6px rgba(15, 41, 28, 0.08);
 }
 
@@ -628,8 +627,11 @@
 }
 
 .dark .fi-simple-main:has(.hrppn-login-split) {
-    background-color: transparent;
-    border-color: rgba(168, 168, 108, 0.22);
+    background-color: #161d2b;
+    border-color: rgba(148, 163, 184, 0.24);
+    box-shadow:
+        0 28px 65px -14px rgba(2, 8, 22, 0.65),
+        0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 .hrppn-login-info-panel {
@@ -645,34 +647,30 @@
     background:
         radial-gradient(circle at 86% 10%, rgba(204, 24, 60, 0.16) 0%, transparent 42%),
         radial-gradient(circle at 18% 85%, rgba(84, 168, 96, 0.24) 0%, transparent 50%),
-        linear-gradient(155deg, #0b2619 0%, #113a27 52%, #092015 100%);
+        linear-gradient(155deg, #123825 0%, #174930 52%, #0f3020 100%);
 }
 
 .hrppn-login-feature-card {
-    background-color: rgba(255, 255, 255, 0.96);
-    border: 1px solid rgba(255, 255, 255, 0.85);
-    box-shadow: 0 6px 18px -6px rgba(7, 28, 18, 0.22);
-    transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+    background-color: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: background-color 160ms ease, border-color 160ms ease;
 }
 
 .hrppn-login-feature-card:hover {
-    background-color: #ffffff;
-    border-color: #a8a86c;
-    transform: translateY(-1px);
-    box-shadow: 0 10px 24px -8px rgba(7, 28, 18, 0.28);
+    background-color: rgba(255, 255, 255, 0.16);
+    border-color: rgba(168, 168, 108, 0.45);
 }
 
 .dark .hrppn-login-feature-card {
-    background-color: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(168, 168, 108, 0.2);
-    box-shadow: none;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(168, 168, 108, 0.22);
 }
 
 .dark .hrppn-login-feature-card:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-    border-color: rgba(168, 168, 108, 0.4);
+    background-color: rgba(255, 255, 255, 0.13);
+    border-color: rgba(168, 168, 108, 0.42);
 }
 
 .hrppn-login-form-panel {
@@ -680,7 +678,7 @@
 }
 
 .dark .hrppn-login-form-panel {
-    background-color: #151e1a;
+    background-color: #161d2b;
 }
 
 .fi-simple-main .fi-simple-header {
