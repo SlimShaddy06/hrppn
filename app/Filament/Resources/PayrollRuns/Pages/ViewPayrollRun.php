@@ -110,9 +110,7 @@ class ViewPayrollRun extends ViewRecord
                 ->icon('heroicon-o-envelope')
                 ->color('primary')
                 ->requiresConfirmation()
-                ->visible(fn (): bool => $this->record instanceof PayrollRun
-                    && $this->record->isPublishedToStaff()
-                    && Gate::allows('view', $this->record))
+                ->visible(false)
                 ->action(function (): void {
                     /** @var PayrollRun $run */
                     $run = $this->record;
