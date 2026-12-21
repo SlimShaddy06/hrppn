@@ -1868,4 +1868,52 @@ return [
         'borang_ea_pdf' => 'Employee EA Form (PDF)',
         'salary_confirmation_pdf' => 'Salary Confirmation Letter (PDF)',
     ],
+
+    'online_users' => [
+        'nav_label' => 'Online Users Log',
+        'title' => 'Online Users Monitor',
+        'subheading' => 'Monitor users currently signed in and actively using the system in real time.',
+        'you' => 'You',
+        'sessions_suffix' => 'sessions',
+        'empty_online' => 'No active users detected within this time window.',
+        'empty_logs' => 'No recent authentication activity recorded.',
+        'stats' => [
+            'online_now' => 'Online (Last :minutes mins)',
+            'active_last_two_minutes' => 'Active in Last 2 Mins',
+            'today_logins' => 'Unique Logins Today',
+        ],
+        'sections' => [
+            'online_list' => 'Currently Active Users',
+            'online_list_desc' => 'Automatically refreshes every 30 seconds based on live session activity.',
+            'recent_logs' => 'Recent Sign-In & Sign-Out Activity',
+            'recent_logs_desc' => 'Latest 25 authentication events across all branches.',
+        ],
+        'filters' => [
+            'window_label' => 'Active Window',
+            'minutes' => 'Last :minutes minutes',
+        ],
+        'actions' => [
+            'refresh' => 'Refresh',
+        ],
+        'columns' => [
+            'status' => 'Status',
+            'user' => 'User',
+            'role_branch' => 'Role & Branch',
+            'ip_device' => 'IP & Device',
+            'last_login' => 'Last Sign-In',
+            'last_activity' => 'Last Activity',
+            'event' => 'Event',
+            'time' => 'Time',
+        ],
+        'status' => [
+            'online' => 'Online',
+            'idle' => 'Active',
+        ],
+        'events' => [
+            'user_logged_in' => 'Signed In',
+            'user_logged_out' => 'Signed Out',
+            'session_expired' => 'Session Expired',
+            'user_login_failed' => 'Failed Login',
+        ],
+    ],
 ];

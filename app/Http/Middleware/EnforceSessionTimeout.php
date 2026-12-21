@@ -43,6 +43,10 @@ class EnforceSessionTimeout
                     ->withProperties(['reason' => 'inactivity_timeout', 'ip' => $request->ip()])
                     ->log('session_expired');
 
+                $user->disableLogging();
+                $user->forceFill(['last_activity_at' => null])->saveQuietly();
+                $user->enableLogging();
+
                 Auth::logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
@@ -58,7 +62,7 @@ class EnforceSessionTimeout
 
             $request->session()->put(self::SESSION_KEY, $now);
 
-            if ($user->last_activity_at === null || $user->last_activity_at->diffInMinutes(now()) >= 5) {
+            if ($user->last_activity_at === null || $user->last_activity_at->diffInMinutes(now()) >= 1) {
                 $user->disableLogging();
                 $user->forceFill(['last_activity_at' => now()])->saveQuietly();
                 $user->enableLogging();

@@ -10,6 +10,7 @@ use App\Filament\Pages\MyAttendance;
 use App\Filament\Pages\MyProfile;
 use App\Filament\Pages\MyRecord;
 use App\Filament\Pages\MyTp1;
+use App\Filament\Pages\OnlineUsers;
 use App\Filament\Resources\Activities\ActivityResource;
 use App\Filament\Resources\AttendanceLogs\AttendanceLogResource;
 use App\Filament\Resources\Claims\ClaimResource;
@@ -120,6 +121,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(RoleResource::canViewAny())->toBeFalse();
     expect(SettingResource::shouldRegisterNavigation())->toBeFalse();
     expect(ActivityResource::shouldRegisterNavigation())->toBeFalse();
+    expect(OnlineUsers::shouldRegisterNavigation())->toBeFalse();
 
     // Branch admin without linked Employee: admin resources visible, no ESS Apply clutter, no SuperAdmin Security/System
     $hasLinkedEmployee = Employee::query()->withoutGlobalScope('branch')->where('user_id', $branchAdmin->getKey())->exists();
@@ -140,6 +142,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(ApplyTimeOff::canAccess())->toBe($hasLinkedEmployee);
     expect(UserResource::shouldRegisterNavigation())->toBeFalse();
     expect(SettingResource::shouldRegisterNavigation())->toBeFalse();
+    expect(OnlineUsers::shouldRegisterNavigation())->toBeFalse();
     expect(ProfileUpdateRequestResource::shouldRegisterNavigation())->toBeFalse();
     expect(ProfileUpdateRequestResource::canViewAny())->toBeTrue();
 
@@ -219,6 +222,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(UserResource::shouldRegisterNavigation())->toBeTrue();
     expect(SettingResource::shouldRegisterNavigation())->toBeTrue();
     expect(ActivityResource::shouldRegisterNavigation())->toBeTrue();
+    expect(OnlineUsers::shouldRegisterNavigation())->toBeTrue();
     expect(ProfileUpdateRequestResource::shouldRegisterNavigation())->toBeFalse();
     expect(ProfileUpdateRequestResource::canViewAny())->toBeTrue();
     expect((int) EmploymentResource::getNavigationSort())->toBeLessThan((int) MyProfile::getNavigationSort());

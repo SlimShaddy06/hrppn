@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Auth\Login;
+use App\Filament\Pages\OnlineUsers;
 use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\Employee;
@@ -290,4 +291,64 @@ it('allows staff to sign in using either NRIC number (with or without dashes) or
         ->assertHasFormErrors(['email']);
 
     expect(Auth::check())->toBeFalse();
+});
+
+it('allows only super admin to view the online users log and shows active logged-in users', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+
+    $hrPpn->forceFill([
+        'last_login_at' => now()->subMinutes(4),
+        'last_activity_at' => now()->subMinutes(1),
+    ])->saveQuietly();
+
+    $besutAdmin->forceFill([
+        'last_login_at' => now()->subHours(3),
+        'last_activity_at' => now()->subHours(2),
+    ])->saveQuietly();
+
+    // Non-superadmin cannot access OnlineUsers page
+    $this->actingAs($hrPpn)
+        ->get("/admin/{$ppn->code}/online-users")
+        ->assertForbidden();
+
+    // SuperAdmin can access OnlineUsers page and sees active users across branches
+    $this->actingAs($superAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+
+    $this->get("/admin/{$ppn->code}/online-users")
+        ->assertOk()
+        ->assertSee($hrPpn->name)
+        ->assertSee($hrPpn->email)
+        ->assertDontSee($besutAdmin->email);
+
+    // Logging out clears last_activity_at so user is removed from online list and logged in auth events
+    $this->actingAs($hrPpn);
+    Auth::logout();
+    expect($hrPpn->fresh()?->last_activity_at)->toBeNull();
+
+    $this->actingAs($superAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+
+    $this->get("/admin/{$ppn->code}/online-users")
+        ->assertOk()
+        ->assertSee(__('hrppn.online_users.events.user_logged_out'));
+
+    $onlineIds = collect(Livewire::test(OnlineUsers::class)->viewData('rows') ?? [])
+        ->pluck('id')
+        ->all();
+
+    expect($onlineIds)->not->toContain($hrPpn->getKey());
+    expect($onlineIds)->toContain($superAdmin->getKey());
 });

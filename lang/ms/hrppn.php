@@ -1868,4 +1868,52 @@ return [
         'borang_ea_pdf' => 'Borang EA Staf (PDF)',
         'salary_confirmation_pdf' => 'Penyata Pengesahan Gaji (PDF)',
     ],
+
+    'online_users' => [
+        'nav_label' => 'Log Pengguna Online',
+        'title' => 'Log Pengguna Dalam Talian',
+        'subheading' => 'Pantau pengguna yang sedang log masuk dan aktif menggunakan sistem secara langsung.',
+        'you' => 'Anda',
+        'sessions_suffix' => 'sesi',
+        'empty_online' => 'Tiada pengguna dikesan aktif dalam tetingkap masa ini.',
+        'empty_logs' => 'Tiada rekod aktiviti log masuk terkini.',
+        'stats' => [
+            'online_now' => 'Online (:minutes minit terakhir)',
+            'active_last_two_minutes' => 'Aktif Dalam 2 Minit Terkini',
+            'today_logins' => 'Pengguna Log Masuk Hari Ini',
+        ],
+        'sections' => [
+            'online_list' => 'Pengguna Sedang Menggunakan Sistem',
+            'online_list_desc' => 'Senarai dikemaskini secara automatik setiap 30 saat berdasarkan aktiviti sesi terkini.',
+            'recent_logs' => 'Log Aktiviti Log Masuk & Keluar Terkini',
+            'recent_logs_desc' => '25 peristiwa pengesahan terkini merentas semua cawangan.',
+        ],
+        'filters' => [
+            'window_label' => 'Tetingkap Masa Aktif',
+            'minutes' => ':minutes minit terakhir',
+        ],
+        'actions' => [
+            'refresh' => 'Muat Semula',
+        ],
+        'columns' => [
+            'status' => 'Status',
+            'user' => 'Pengguna',
+            'role_branch' => 'Peranan & Cawangan',
+            'ip_device' => 'IP & Peranti',
+            'last_login' => 'Log Masuk Terakhir',
+            'last_activity' => 'Aktiviti Terakhir',
+            'event' => 'Peristiwa',
+            'time' => 'Masa',
+        ],
+        'status' => [
+            'online' => 'Online',
+            'idle' => 'Aktif',
+        ],
+        'events' => [
+            'user_logged_in' => 'Log Masuk',
+            'user_logged_out' => 'Log Keluar',
+            'session_expired' => 'Sesi Tamat Tempoh',
+            'user_login_failed' => 'Gagal Log Masuk',
+        ],
+    ],
 ];

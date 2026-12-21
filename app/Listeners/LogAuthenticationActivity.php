@@ -44,6 +44,10 @@ class LogAuthenticationActivity
             return;
         }
 
+        $user->disableLogging();
+        $user->forceFill(['last_activity_at' => null])->saveQuietly();
+        $user->enableLogging();
+
         activity('auth')
             ->causedBy($user)
             ->performedOn($user)
