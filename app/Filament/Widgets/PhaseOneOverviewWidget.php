@@ -44,7 +44,7 @@ class PhaseOneOverviewWidget extends StatsOverviewWidget
 
         $twoFactorActive = $user?->hasTwoFactorEnabled() ?? false;
 
-        return [
+        $stats = [
             Stat::make(
                 __('hrppn.widgets.overview.active_branch'),
                 $branch !== null ? $branch->code : '-',
@@ -65,12 +65,16 @@ class PhaseOneOverviewWidget extends StatsOverviewWidget
             )
                 ->description(__('hrppn.widgets.overview.recent_audits').': '.$branchAuditsCount)
                 ->color('warning'),
+        ];
 
-            Stat::make(
+        if (Filament::hasMultiFactorAuthentication()) {
+            $stats[] = Stat::make(
                 __('hrppn.widgets.overview.two_factor_status'),
                 $twoFactorActive ? __('hrppn.widgets.overview.two_factor_active') : __('hrppn.widgets.overview.two_factor_inactive'),
             )
-                ->color($twoFactorActive ? 'success' : 'danger'),
-        ];
+                ->color($twoFactorActive ? 'success' : 'danger');
+        }
+
+        return $stats;
     }
 }

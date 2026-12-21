@@ -43,7 +43,7 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        return $panel
+        $panel = $panel
             ->default()
             ->id('admin')
             ->path('admin')
@@ -51,14 +51,20 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(fn () => view('filament.components.sidebar-brand-logo'))
             ->brandLogoHeight('2.75rem')
             ->login(Login::class)
-            ->profile(EditProfile::class, isSimple: true)
-            ->multiFactorAuthentication(
-                [
-                    AppAuthentication::make()->recoverable(),
-                ],
-                isRequired: true,
-            )
-            ->multiFactorAuthenticationRequiredMiddlewareName(EnsureTwoFactorEnabled::class)
+            ->profile(EditProfile::class, isSimple: true);
+
+        if (config('hrppn.security.enable_2fa', false)) {
+            $panel
+                ->multiFactorAuthentication(
+                    [
+                        AppAuthentication::make()->recoverable(),
+                    ],
+                    isRequired: true,
+                )
+                ->multiFactorAuthenticationRequiredMiddlewareName(EnsureTwoFactorEnabled::class);
+        }
+
+        return $panel
             ->tenant(Branch::class, slugAttribute: 'code')
             ->tenantMiddleware([
                 SetBranchContext::class,
@@ -204,10 +210,6 @@ class AdminPanelProvider extends PanelProvider
                 fn (): View|string => (! Filament::auth()->check())
                     ? view('filament.components.login-locale-bar')
                     : '',
-            )
-            ->renderHook(
-                PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
-                fn () => view('filament.components.login-footer'),
             )
             ->middleware([
                 DisableBladeIconComponents::class,

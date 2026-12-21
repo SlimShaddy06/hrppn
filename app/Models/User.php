@@ -242,7 +242,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     public function requiresTwoFactorAuthentication(): bool
     {
-        if (! config('hrppn.security.enforce_2fa', false)) {
+        if (! config('hrppn.security.enable_2fa', false) || ! config('hrppn.security.enforce_2fa', false)) {
             return false;
         }
 

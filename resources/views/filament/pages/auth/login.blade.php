@@ -13,7 +13,7 @@
 
     <div class="hrppn-login-split grid grid-cols-1 lg:grid-cols-12">
         {{-- Left Corporate & System Information Panel (Compact) --}}
-        <aside class="hrppn-login-info-panel order-2 flex flex-col justify-between gap-5 p-6 sm:p-7 lg:order-1 lg:col-span-6">
+        <aside class="hrppn-login-info-panel order-2 flex flex-col justify-center gap-5 p-6 sm:p-7 lg:order-1 lg:col-span-6">
             <div class="space-y-4">
                 {{-- Brand Identity Header --}}
                 <div class="flex items-center gap-3.5">
@@ -100,16 +100,6 @@
                         </span>
                     </div>
                 </div>
-            </div>
-
-            {{-- Compact Bottom Metadata Strip --}}
-            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-3 text-[11px]">
-                <span class="font-medium text-white/80">
-                    {{ __('hrppn.auth.system_info.meta.scope_value') }}
-                </span>
-                <span class="font-semibold text-[#9be7a6]">
-                    {{ __('hrppn.auth.system_info.meta.security_value') }}
-                </span>
             </div>
         </aside>
 

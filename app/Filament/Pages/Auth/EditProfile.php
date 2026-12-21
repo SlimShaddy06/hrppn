@@ -153,6 +153,7 @@ class EditProfile extends BaseEditProfile
                 TextEntry::make('summary_2fa')
                     ->label(__('hrppn.account_profile.two_factor'))
                     ->badge()
+                    ->visible(fn (): bool => Filament::hasMultiFactorAuthentication())
                     ->color($user->hasTwoFactorEnabled() ? 'success' : 'warning')
                     ->state(fn (): string => $user->hasTwoFactorEnabled()
                         ? __('hrppn.account_profile.two_factor_on')

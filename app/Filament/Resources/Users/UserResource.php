@@ -338,7 +338,8 @@ class UserResource extends Resource
                 IconColumn::make('two_factor_enabled')
                     ->label(__('hrppn.resources.user.fields.two_factor_status'))
                     ->state(fn (User $record): bool => $record->hasTwoFactorEnabled())
-                    ->boolean(),
+                    ->boolean()
+                    ->visible(fn (): bool => Filament::hasMultiFactorAuthentication()),
 
                 TextColumn::make('last_login_at')
                     ->label(__('hrppn.resources.user.fields.last_login_at'))

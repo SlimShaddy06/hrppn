@@ -53,6 +53,10 @@ it('allows all roles including admin roles to access dashboard without 2FA when 
 });
 
 it('forces mandatory 2FA setup for super admin, hr ppn, and branch admin when 2FA enforcement is enabled', function (): void {
+    if (! Filament::getPanel('admin')->hasMultiFactorAuthentication()) {
+        $this->markTestSkipped('2FA is temporarily disabled.');
+    }
+
     config()->set('hrppn.security.enforce_2fa', true);
 
     /** @var Branch $besut */
@@ -85,6 +89,27 @@ it('forces mandatory 2FA setup for super admin, hr ppn, and branch admin when 2F
     $this->actingAs($besutAdmin)
         ->get("/admin/{$besut->code}")
         ->assertOk();
+});
+
+it('does not prompt for 2FA during login when 2FA is temporarily disabled even if user has a secret', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    Livewire::test(Login::class)
+        ->fillForm([
+            'email' => 'admin.bst@ppn.test',
+            'password' => 'Hrppn@2026!',
+        ])
+        ->call('authenticate')
+        ->assertHasNoFormErrors()
+        ->assertRedirect("/admin/{$besut->code}");
+
+    expect(Auth::id())->toBe($besutAdmin->getKey());
 });
 
 it('allows non-mandatory roles to access dashboard without 2FA', function (): void {

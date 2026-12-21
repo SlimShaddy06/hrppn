@@ -26,6 +26,7 @@ return [
         'login_max_attempts' => (int) env('HRPPN_LOGIN_MAX_ATTEMPTS', 5),
         'login_decay_seconds' => (int) env('HRPPN_LOGIN_DECAY_SECONDS', 60),
         'password_min_length' => 10,
+        'enable_2fa' => (bool) env('HRPPN_ENABLE_2FA', false),
         'enforce_2fa' => (bool) env('HRPPN_ENFORCE_2FA', false),
         'mandatory_2fa_roles' => [
             'super_admin',

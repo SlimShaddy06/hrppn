@@ -30,6 +30,7 @@ use App\Support\BranchContext;
 use App\Support\EmployeePhotoOptimizer;
 use App\Support\MalaysianIcParser;
 use App\Support\MoneyHelper;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\BaseFileUpload;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -860,6 +861,7 @@ trait InteractsWithStaffProfile
                     TextEntry::make('login_2fa_display')
                         ->label(__('hrppn.resources.user.fields.two_factor_status'))
                         ->badge()
+                        ->visible(fn (): bool => Filament::hasMultiFactorAuthentication())
                         ->state(function (?Employment $record): string {
                             $user = $record?->employee->user;
                             if (! $user instanceof User) {
