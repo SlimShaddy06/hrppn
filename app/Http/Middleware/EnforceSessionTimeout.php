@@ -62,7 +62,7 @@ class EnforceSessionTimeout
 
             $request->session()->put(self::SESSION_KEY, $now);
 
-            if ($user->last_activity_at === null || $user->last_activity_at->diffInMinutes(now()) >= 1) {
+            if ($user->last_activity_at === null || $user->last_activity_at->diffInMinutes(now()) >= 5) {
                 $user->disableLogging();
                 $user->forceFill(['last_activity_at' => now()])->saveQuietly();
                 $user->enableLogging();

@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <div wire:poll.30s class="space-y-6">
+    <div class="space-y-6">
         {{-- KPI Summary Strip --}}
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-[#202530]">

@@ -1884,9 +1884,9 @@ return [
         ],
         'sections' => [
             'online_list' => 'Currently Active Users',
-            'online_list_desc' => 'Automatically refreshes every 30 seconds based on live session activity.',
+            'online_list_desc' => 'Click Refresh to check live session activity (cost-saving mode without background polling).',
             'recent_logs' => 'Recent Sign-In & Sign-Out Activity',
-            'recent_logs_desc' => 'Latest 25 authentication events across all branches.',
+            'recent_logs_desc' => 'Latest 10 authentication events across all branches.',
         ],
         'filters' => [
             'window_label' => 'Active Window',

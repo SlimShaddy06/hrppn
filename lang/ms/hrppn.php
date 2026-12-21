@@ -1884,9 +1884,9 @@ return [
         ],
         'sections' => [
             'online_list' => 'Pengguna Sedang Menggunakan Sistem',
-            'online_list_desc' => 'Senarai dikemaskini secara automatik setiap 30 saat berdasarkan aktiviti sesi terkini.',
+            'online_list_desc' => 'Klik Muat Semula untuk semakan terkini (mod jimat tanpa auto-refresh latar belakang).',
             'recent_logs' => 'Log Aktiviti Log Masuk & Keluar Terkini',
-            'recent_logs_desc' => '25 peristiwa pengesahan terkini merentas semua cawangan.',
+            'recent_logs_desc' => '10 peristiwa pengesahan terkini merentas semua cawangan.',
         ],
         'filters' => [
             'window_label' => 'Tetingkap Masa Aktif',

@@ -157,7 +157,7 @@ class OnlineUsers extends Page
             ->with(['causer:id,name,email'])
             ->where('log_name', 'auth')
             ->orderByDesc('created_at')
-            ->limit(25)
+            ->limit(10)
             ->get()
             ->map(function (Activity $activity) use ($dateFormat): array {
                 /** @var User|null $causer */
