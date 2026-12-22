@@ -4,6 +4,44 @@
         x-data="{
             locating: false,
             geoError: null,
+            async resolvePlaceName(lat, lng) {
+                try {
+                    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1&accept-language=ms,en`, {
+                        signal: AbortSignal.timeout(2200),
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        const addr = data?.address || {};
+                        const raw = [data?.name, addr.building, addr.amenity, addr.office, addr.road, addr.neighbourhood, addr.suburb, addr.village, addr.town, addr.city, addr.state];
+                        const parts = [];
+                        const seen = new Set();
+                        for (const item of raw) {
+                            if (typeof item !== 'string') continue;
+                            const clean = item.trim();
+                            if (!clean) continue;
+                            const key = clean.toLowerCase();
+                            if (seen.has(key)) continue;
+                            seen.add(key);
+                            parts.push(clean);
+                            if (parts.length >= 4) break;
+                        }
+                        if (parts.length > 0) return parts.join(', ');
+                        if (typeof data?.display_name === 'string' && data.display_name.trim()) return data.display_name.trim().slice(0, 250);
+                    }
+                } catch (_) {}
+                try {
+                    const res = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&localityLanguage=ms`, {
+                        signal: AbortSignal.timeout(2200),
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        const parts = [data?.locality, data?.city, data?.principalSubdivision].filter((v) => typeof v === 'string' && v.trim() !== '');
+                        const unique = [...new Set(parts.map((v) => v.trim()))];
+                        if (unique.length > 0) return unique.slice(0, 4).join(', ');
+                    }
+                } catch (_) {}
+                return null;
+            },
             captureLocation(action) {
                 if (! navigator.geolocation) {
                     $wire[action]();
@@ -12,13 +50,18 @@
                 this.locating = true;
                 this.geoError = null;
                 navigator.geolocation.getCurrentPosition(
-                    (pos) => {
-                        $wire.set('latitude', pos.coords.latitude);
-                        $wire.set('longitude', pos.coords.longitude);
+                    async (pos) => {
+                        const lat = pos.coords.latitude;
+                        const lng = pos.coords.longitude;
+                        $wire.set('latitude', lat);
+                        $wire.set('longitude', lng);
+                        const placeName = await this.resolvePlaceName(lat, lng);
+                        $wire.set('locationName', placeName);
                         this.locating = false;
                         $wire[action]();
                     },
                     () => {
+                        $wire.set('locationName', null);
                         this.locating = false;
                         $wire[action]();
                     },

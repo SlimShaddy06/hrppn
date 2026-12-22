@@ -1255,6 +1255,7 @@ return [
                 'clock_out' => 'Clock Out',
                 'clock_in_location' => 'Check-In Location',
                 'clock_out_location' => 'Check-Out Location',
+                'location_unavailable' => 'Off-Site Location',
                 'late_minutes' => 'Late (Min)',
                 'early_leave_minutes' => 'Early Leave (Min)',
                 'geofence' => 'In Geofence',

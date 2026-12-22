@@ -1255,6 +1255,7 @@ return [
                 'clock_out' => 'Keluar',
                 'clock_in_location' => 'Lokasi Masuk',
                 'clock_out_location' => 'Lokasi Keluar',
+                'location_unavailable' => 'Lokasi Luar Pejabat',
                 'late_minutes' => 'Lewat (Minit)',
                 'early_leave_minutes' => 'Pulang Awal (Minit)',
                 'geofence' => 'Dalam Geofence',

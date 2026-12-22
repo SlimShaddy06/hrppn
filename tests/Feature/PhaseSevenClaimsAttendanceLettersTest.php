@@ -393,14 +393,20 @@ it('resolves and displays check-in and check-out location names on attendance lo
                     'state' => 'Terengganu',
                 ],
             ], 200)
+            ->push([], 429)
             ->push([
+                'name' => 'Pejabat PPK Besut',
                 'address' => [
-                    'road' => 'Jalan Pantai Batu Buruk',
-                    'suburb' => 'Batu Buruk',
-                    'city' => 'Kuala Terengganu',
+                    'road' => 'Jalan Besar Jerteh',
+                    'town' => 'Jerteh',
                     'state' => 'Terengganu',
                 ],
             ], 200),
+        'api.bigdatacloud.net/data/reverse-geocode-client*' => Http::response([
+            'locality' => 'Batu Buruk',
+            'city' => 'Kuala Terengganu',
+            'principalSubdivision' => 'Terengganu',
+        ], 200),
     ]);
 
     /** @var Branch $ppn */
@@ -437,33 +443,32 @@ it('resolves and displays check-in and check-out location names on attendance lo
     );
     expect($log->clock_in_location)->toBe('Wisma Peladang, Jalan Sultan Mohamad, Gong Kapas, Kuala Terengganu');
 
+    // Even if client sends raw GPS coordinates and Nominatim returns 429, BigDataCloud fallback resolves place name
     $log = $attendance->clockOut(
         employment: $employment,
         timestamp: CarbonImmutable::parse('2027-11-10 17:10:00', 'Asia/Kuala_Lumpur'),
         lat: 5.3111000,
         lng: 103.1555000,
+        locationName: '5.31110, 103.15550',
     );
-    expect($log->clock_out_location)->toBe('Jalan Pantai Batu Buruk, Batu Buruk, Kuala Terengganu, Terengganu');
+    expect($log->clock_out_location)->toBe('Batu Buruk, Kuala Terengganu, Terengganu');
 
-    // Legacy log without stored clock_in_location resolves in-memory from branch geofence (zero HTTP calls)
+    // Legacy log without stored clock_out_location resolves place name and persists it without showing raw coordinates
     app(BranchContext::class)->setBranch($besut);
     /** @var Employment $staffEmployment */
     $staffEmployment = Employment::query()->whereHas('employee', fn ($q) => $q->where('user_id', $staffUser->getKey()))->firstOrFail();
 
-    $besut->update([
-        'latitude' => 5.7351000,
-        'longitude' => 102.4951000,
-        'geofence_radius_meters' => 200,
-    ]);
-
-    AttendanceLog::query()->withoutGlobalScope('branch')->create([
+    $legacyLog = AttendanceLog::query()->withoutGlobalScope('branch')->create([
         'branch_id' => $besut->getKey(),
         'employment_id' => $staffEmployment->getKey(),
         'employee_id' => $staffEmployment->employee_id,
         'work_date' => '2027-11-11',
         'clock_in_at' => CarbonImmutable::parse('2027-11-11 08:00:00', 'Asia/Kuala_Lumpur'),
+        'clock_out_at' => CarbonImmutable::parse('2027-11-11 17:05:00', 'Asia/Kuala_Lumpur'),
         'clock_in_lat' => 5.7351000,
         'clock_in_lng' => 102.4951000,
+        'clock_out_lat' => 5.7351000,
+        'clock_out_lng' => 102.4951000,
         'is_within_geofence' => true,
         'source' => 'web',
         'status' => AttendanceStatus::Present,
@@ -473,7 +478,12 @@ it('resolves and displays check-in and check-out location names on attendance lo
 
     $this->actingAs($staffUser)->get("/admin/{$besut->code}/my-attendance")
         ->assertOk()
-        ->assertSee($besut->name);
+        ->assertSee('Pejabat PPK Besut, Jalan Besar Jerteh, Jerteh, Terengganu')
+        ->assertDontSee('5.73510, 102.49510');
+
+    $legacyLog->refresh();
+    expect($legacyLog->clock_in_location)->toBe('Pejabat PPK Besut, Jalan Besar Jerteh, Jerteh, Terengganu');
+    expect($legacyLog->clock_out_location)->toBe('Pejabat PPK Besut, Jalan Besar Jerteh, Jerteh, Terengganu');
 
     session()->flush();
     app(BranchContext::class)->setBranch($ppn);
@@ -483,8 +493,5 @@ it('resolves and displays check-in and check-out location names on attendance lo
         ->assertSee('Lokasi Masuk')
         ->assertSee('Lokasi Keluar')
         ->assertSee('Wisma Peladang, Jalan Sultan Mohamad, Gong Kapas, Kuala Terengganu')
-        ->assertSee('Jalan Pantai Batu Buruk, Batu Buruk, Kuala Terengganu, Terengganu');
-
-    // Only 2 HTTP calls were made (clockIn + clockOut), zero during table/page rendering
-    Http::assertSentCount(2);
+        ->assertSee('Batu Buruk, Kuala Terengganu, Terengganu');
 });

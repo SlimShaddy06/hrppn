@@ -30,6 +30,8 @@ class MyAttendance extends Page
 
     public ?float $longitude = null;
 
+    public ?string $locationName = null;
+
     public static function getNavigationLabel(): string
     {
         return __('hrppn.my_attendance.nav_label');
@@ -72,7 +74,10 @@ class MyAttendance extends Page
                 timestamp: CarbonImmutable::now('Asia/Kuala_Lumpur'),
                 lat: $this->latitude,
                 lng: $this->longitude,
+                locationName: $this->locationName,
             );
+
+            $this->locationName = null;
 
             Notification::make()
                 ->title(__('hrppn.my_attendance.clocked_in_notice'))
@@ -96,7 +101,10 @@ class MyAttendance extends Page
                 timestamp: CarbonImmutable::now('Asia/Kuala_Lumpur'),
                 lat: $this->latitude,
                 lng: $this->longitude,
+                locationName: $this->locationName,
             );
+
+            $this->locationName = null;
 
             Notification::make()
                 ->title(__('hrppn.my_attendance.clocked_out_notice'))

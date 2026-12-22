@@ -41,6 +41,7 @@ class AttendanceService
         ?float $lng = null,
         ?string $selfiePath = null,
         bool $enforceGeofence = true,
+        ?string $locationName = null,
     ): AttendanceLog {
         $employment->loadMissing('branch');
         $branch = $employment->branch;
@@ -88,7 +89,7 @@ class AttendanceService
             : 0;
 
         $status = $lateMinutes > 0 ? AttendanceStatus::Late : AttendanceStatus::Present;
-        $locationName = $this->geocoder->resolve($lat, $lng, $branch, $withinGeofence);
+        $resolvedLocationName = $this->geocoder->resolve($lat, $lng, $branch, $withinGeofence, $locationName);
 
         return AttendanceLog::query()->withoutGlobalScope('branch')->updateOrCreate(
             ['employment_id' => $employment->getKey(), 'work_date' => $workDate],
@@ -98,7 +99,7 @@ class AttendanceService
                 'clock_in_at' => $workTime,
                 'clock_in_lat' => $lat,
                 'clock_in_lng' => $lng,
-                'clock_in_location' => $locationName,
+                'clock_in_location' => $resolvedLocationName,
                 'clock_in_distance_m' => $distanceM,
                 'is_within_geofence' => $withinGeofence,
                 'selfie_path' => $selfiePath,
@@ -115,6 +116,7 @@ class AttendanceService
         CarbonInterface $timestamp,
         ?float $lat = null,
         ?float $lng = null,
+        ?string $locationName = null,
     ): AttendanceLog {
         $employment->loadMissing('branch');
         $workTime = CarbonImmutable::instance($timestamp)->setTimezone('Asia/Kuala_Lumpur');
@@ -152,15 +154,23 @@ class AttendanceService
             && abs($lat - $log->clock_in_lat) < 0.0001
             && abs($lng - $log->clock_in_lng) < 0.0001;
 
-        if ($sameLocationAsClockIn) {
-            $outLocationName = $log->clock_in_location;
+        $sanitizedClientLocation = $this->geocoder->sanitizePlaceName($locationName);
+
+        if ($sanitizedClientLocation !== null) {
+            if ($lat !== null && $lng !== null) {
+                $this->geocoder->rememberCoordinateLocation($lat, $lng, $sanitizedClientLocation);
+            }
+            $outLocationName = $sanitizedClientLocation;
+        } elseif ($sameLocationAsClockIn) {
+            $outLocationName = $this->geocoder->sanitizePlaceName($log->clock_in_location)
+                ?? $this->geocoder->resolve($lat, $lng, $branch, null);
         } else {
             $outWithinGeofence = null;
             if ($lat !== null && $lng !== null && $branch->latitude !== null && $branch->longitude !== null) {
                 $outWithinGeofence = $this->haversineDistanceMeters($branch->latitude, $branch->longitude, $lat, $lng)
                     <= max(50, $branch->geofence_radius_meters);
             }
-            $outLocationName = $this->geocoder->resolve($lat, $lng, $branch, $outWithinGeofence);
+            $outLocationName = $this->geocoder->resolve($lat, $lng, $branch, $outWithinGeofence, $locationName);
         }
 
         $log->update([
