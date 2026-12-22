@@ -17,6 +17,7 @@ class AttendanceService
 {
     public function __construct(
         protected SettingsService $settings,
+        protected ReverseGeocoderService $geocoder,
     ) {}
 
     public function haversineDistanceMeters(float $lat1, float $lng1, float $lat2, float $lng2): int
@@ -87,6 +88,7 @@ class AttendanceService
             : 0;
 
         $status = $lateMinutes > 0 ? AttendanceStatus::Late : AttendanceStatus::Present;
+        $locationName = $this->geocoder->resolve($lat, $lng, $branch, $withinGeofence);
 
         return AttendanceLog::query()->withoutGlobalScope('branch')->updateOrCreate(
             ['employment_id' => $employment->getKey(), 'work_date' => $workDate],
@@ -96,6 +98,7 @@ class AttendanceService
                 'clock_in_at' => $workTime,
                 'clock_in_lat' => $lat,
                 'clock_in_lng' => $lng,
+                'clock_in_location' => $locationName,
                 'clock_in_distance_m' => $distanceM,
                 'is_within_geofence' => $withinGeofence,
                 'selfie_path' => $selfiePath,
@@ -139,10 +142,32 @@ class AttendanceService
             $status = AttendanceStatus::EarlyLeave;
         }
 
+        $branch = $employment->branch;
+        $sameLocationAsClockIn = $lat !== null
+            && $lng !== null
+            && $log->clock_in_lat !== null
+            && $log->clock_in_lng !== null
+            && $log->clock_in_location !== null
+            && $log->clock_in_location !== ''
+            && abs($lat - $log->clock_in_lat) < 0.0001
+            && abs($lng - $log->clock_in_lng) < 0.0001;
+
+        if ($sameLocationAsClockIn) {
+            $outLocationName = $log->clock_in_location;
+        } else {
+            $outWithinGeofence = null;
+            if ($lat !== null && $lng !== null && $branch->latitude !== null && $branch->longitude !== null) {
+                $outWithinGeofence = $this->haversineDistanceMeters($branch->latitude, $branch->longitude, $lat, $lng)
+                    <= max(50, $branch->geofence_radius_meters);
+            }
+            $outLocationName = $this->geocoder->resolve($lat, $lng, $branch, $outWithinGeofence);
+        }
+
         $log->update([
             'clock_out_at' => $workTime,
             'clock_out_lat' => $lat,
             'clock_out_lng' => $lng,
+            'clock_out_location' => $outLocationName,
             'early_leave_minutes' => $earlyMinutes,
             'status' => $status,
         ]);
@@ -217,6 +242,8 @@ class AttendanceService
                     'employee_id' => $employment->employee_id,
                     'clock_in_at' => $clockInAt,
                     'clock_out_at' => $clockOutAt,
+                    'clock_in_location' => $clockInAt !== null ? $branch->name : null,
+                    'clock_out_location' => $clockOutAt !== null ? $branch->name : null,
                     'is_within_geofence' => true,
                     'source' => 'biometric_csv',
                     'status' => $status,

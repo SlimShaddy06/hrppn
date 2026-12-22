@@ -36,14 +36,21 @@ class CreateMyLeave extends CreateRecord
         }
 
         try {
+            $startDate = CarbonImmutable::parse((string) $data['start_date']);
+            $leaveTypeId = (int) $data['leave_type_id'];
+
+            if (! MyLeaveResource::getVisibleEntitlements($employment, $startDate->year)->contains('leave_type_id', $leaveTypeId)) {
+                throw new LogicException(__('hrppn.errors.leave_type_not_assigned'));
+            }
+
             $halfDayPeriod = isset($data['half_day_period']) && is_string($data['half_day_period'])
                 ? HalfDayPeriod::tryFrom($data['half_day_period'])
                 : null;
 
             return app(LeaveApplicationService::class)->submit(
                 employment: $employment,
-                leaveTypeId: (int) $data['leave_type_id'],
-                startDate: CarbonImmutable::parse((string) $data['start_date']),
+                leaveTypeId: $leaveTypeId,
+                startDate: $startDate,
                 endDate: CarbonImmutable::parse((string) $data['end_date']),
                 reason: (string) $data['reason'],
                 isHalfDay: (bool) ($data['is_half_day'] ?? false),

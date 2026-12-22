@@ -12,11 +12,12 @@ use App\Filament\Resources\MyLeaves\Pages\ListMyLeaves;
 use App\Models\Employee;
 use App\Models\Employment;
 use App\Models\LeaveApplication;
+use App\Models\LeaveEntitlement;
 use App\Models\LeaveType;
 use App\Models\User;
 use App\Services\Leave\LeaveApplicationService;
 use App\Services\Leave\LeaveDayCalculator;
-use App\Support\BranchContext;
+use App\Services\Leave\LeaveEntitlementService;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
@@ -25,15 +26,18 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
@@ -134,25 +138,54 @@ class MyLeaveResource extends Resource
     public static function form(Schema $schema): Schema
     {
         $employment = static::resolveActiveEmployment();
-        $branchId = $employment instanceof Employment ? $employment->branch_id : app(BranchContext::class)->id();
+        /** @var array<int, Collection<int, LeaveEntitlement>> $entitlementsCache */
+        $entitlementsCache = [];
+        $loadEntitlements = function (int $year) use ($employment, &$entitlementsCache): Collection {
+            return $entitlementsCache[$year] ??= static::getVisibleEntitlements($employment, $year);
+        };
 
         return $schema
             ->components([
+                View::make('filament.resources.my-leaves.partials.balance-cards')
+                    ->viewData(function (Get $get) use ($loadEntitlements): array {
+                        $year = static::resolveLeaveYear($get('start_date'));
+
+                        return [
+                            'entitlements' => $loadEntitlements($year),
+                            'year' => $year,
+                            'compact' => true,
+                        ];
+                    })
+                    ->visible(fn (): bool => $employment !== null)
+                    ->columnSpanFull(),
+
                 Section::make(__('hrppn.resources.my_leave.apply_action'))
                     ->columns(2)
                     ->schema([
                         Select::make('leave_type_id')
                             ->label(__('hrppn.resources.leave_application.fields.leave_type'))
-                            ->options(fn (): array => LeaveType::query()
-                                ->withoutGlobalScope('branch')
-                                ->where('branch_id', $branchId)
-                                ->where('is_active', true)
-                                ->get()
-                                ->mapWithKeys(fn (LeaveType $type): array => [$type->getKey() => $type->localized_name])
-                                ->all())
+                            ->options(function (Get $get) use ($loadEntitlements): array {
+                                $year = static::resolveLeaveYear($get('start_date'));
+
+                                return $loadEntitlements($year)
+                                    ->mapWithKeys(function (LeaveEntitlement $entitlement): array {
+                                        $available = number_format($entitlement->available_days, 1);
+                                        $label = $entitlement->leaveType->localized_name.' ('
+                                            .__('hrppn.resources.my_leave.balance_option', ['days' => $available]).')';
+
+                                        return [$entitlement->leave_type_id => $label];
+                                    })
+                                    ->all();
+                            })
+                            ->default(fn () => $loadEntitlements((int) now()->year)->first()?->leave_type_id)
                             ->required()
-                            ->live()
-                            ->columnSpanFull(),
+                            ->live(),
+
+                        TextEntry::make('available_balance_preview')
+                            ->label(__('hrppn.resources.my_leave.available_balance_label'))
+                            ->badge()
+                            ->color(fn (Get $get): string => static::resolveBalancePreview($employment, $get, $loadEntitlements)['color'])
+                            ->state(fn (Get $get): string => static::resolveBalancePreview($employment, $get, $loadEntitlements)['text']),
 
                         DatePicker::make('start_date')
                             ->label(__('hrppn.resources.leave_application.fields.start_date'))
@@ -218,6 +251,73 @@ class MyLeaveResource extends Resource
                             ->columnSpanFull(),
                     ]),
             ]);
+    }
+
+    /**
+     * @return Collection<int, LeaveEntitlement>
+     */
+    public static function getVisibleEntitlements(?Employment $employment, int $year): Collection
+    {
+        if ($employment === null) {
+            return collect();
+        }
+
+        return app(LeaveEntitlementService::class)
+            ->getVisibleEntitlementsForApplication($employment, $year);
+    }
+
+    protected static function resolveLeaveYear(mixed $startDate): int
+    {
+        if (is_string($startDate) && $startDate !== '') {
+            return CarbonImmutable::parse($startDate)->year;
+        }
+
+        return (int) now()->year;
+    }
+
+    /**
+     * @param  (callable(int): Collection<int, LeaveEntitlement>)|null  $loader
+     * @return array{text: string, color: string}
+     */
+    protected static function resolveBalancePreview(?Employment $employment, Get $get, ?callable $loader = null): array
+    {
+        if ($employment === null) {
+            return ['text' => '-', 'color' => 'gray'];
+        }
+
+        $typeId = $get('leave_type_id');
+        if (! is_numeric($typeId)) {
+            return ['text' => '-', 'color' => 'gray'];
+        }
+
+        $year = static::resolveLeaveYear($get('start_date'));
+        $entitlements = $loader !== null ? $loader($year) : static::getVisibleEntitlements($employment, $year);
+        /** @var LeaveEntitlement|null $entitlement */
+        $entitlement = $entitlements->firstWhere('leave_type_id', (int) $typeId);
+
+        if ($entitlement === null) {
+            return ['text' => '-', 'color' => 'gray'];
+        }
+
+        $requestedDays = null;
+        $start = $get('start_date');
+        $end = $get('end_date');
+
+        if (is_string($start) && $start !== '' && is_string($end) && $end !== '') {
+            $startCarbon = CarbonImmutable::parse($start);
+            $endCarbon = CarbonImmutable::parse($end);
+            if ($endCarbon->gte($startCarbon)) {
+                $requestedDays = app(LeaveDayCalculator::class)->calculateDays(
+                    $employment->branch,
+                    $entitlement->leaveType,
+                    $startCarbon,
+                    $endCarbon,
+                    (bool) $get('is_half_day'),
+                );
+            }
+        }
+
+        return app(LeaveEntitlementService::class)->formatBalancePreview($entitlement, $requestedDays);
     }
 
     public static function table(Table $table): Table

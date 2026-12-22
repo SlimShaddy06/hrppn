@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\HasAuditColumns;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property float $adjusted_days
  * @property float $used_days
  * @property float $pending_days
+ * @property bool $is_assigned
  * @property-read float $available_days
  * @property-read Employment $employment
  * @property-read LeaveType $leaveType
@@ -45,6 +47,7 @@ class LeaveEntitlement extends Model
         'adjusted_days',
         'used_days',
         'pending_days',
+        'is_assigned',
         'created_by',
         'updated_by',
     ];
@@ -61,6 +64,7 @@ class LeaveEntitlement extends Model
             'adjusted_days' => 'float',
             'used_days' => 'float',
             'pending_days' => 'float',
+            'is_assigned' => 'boolean',
         ];
     }
 
@@ -85,6 +89,20 @@ class LeaveEntitlement extends Model
             - $this->pending_days,
             1
         ));
+    }
+
+    /**
+     * Annual Leave (AL) is always visible to staff; other leave types appear only when assigned by admin.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeVisibleToEmployee(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->where('is_assigned', true)
+                ->orWhereHas('leaveType', fn (Builder $lt): Builder => $lt->where('code', 'AL'));
+        });
     }
 
     /**

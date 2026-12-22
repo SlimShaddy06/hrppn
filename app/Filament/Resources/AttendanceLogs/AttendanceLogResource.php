@@ -9,6 +9,7 @@ use App\Enums\SystemRole;
 use App\Filament\Resources\AttendanceLogs\Pages\ListAttendanceLogs;
 use App\Models\AttendanceLog;
 use App\Models\User;
+use App\Services\Attendance\ReverseGeocoderService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\IconColumn;
@@ -62,7 +63,7 @@ class AttendanceLogResource extends Resource
      */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['employment', 'employee']);
+        return parent::getEloquentQuery()->with(['branch', 'employment', 'employee']);
     }
 
     public static function table(Table $table): Table
@@ -84,10 +85,12 @@ class AttendanceLogResource extends Resource
                     ->label(__('hrppn.resources.attendance_log.fields.clock_in'))
                     ->dateTime('H:i')
                     ->placeholder('-'),
+                static::locationColumn('clock_in_location', 'hrppn.resources.attendance_log.fields.clock_in_location', 'in'),
                 TextColumn::make('clock_out_at')
                     ->label(__('hrppn.resources.attendance_log.fields.clock_out'))
                     ->dateTime('H:i')
                     ->placeholder('-'),
+                static::locationColumn('clock_out_location', 'hrppn.resources.attendance_log.fields.clock_out_location', 'out'),
                 TextColumn::make('late_minutes')
                     ->label(__('hrppn.resources.attendance_log.fields.late_minutes'))
                     ->numeric()
@@ -113,6 +116,29 @@ class AttendanceLogResource extends Resource
                     ->label(__('hrppn.resources.attendance_log.fields.status'))
                     ->options(AttendanceStatus::options()),
             ]);
+    }
+
+    protected static function locationColumn(string $name, string $labelKey, string $direction): TextColumn
+    {
+        $isClockIn = $direction === 'in';
+
+        return TextColumn::make($name)
+            ->label(__($labelKey))
+            ->state(fn (AttendanceLog $record): ?string => app(ReverseGeocoderService::class)->resolveForLog($record, $direction))
+            ->tooltip(function (AttendanceLog $record) use ($isClockIn): ?string {
+                $lat = $isClockIn ? $record->clock_in_lat : $record->clock_out_lat;
+                $lng = $isClockIn ? $record->clock_in_lng : $record->clock_out_lng;
+
+                if ($lat === null || $lng === null) {
+                    return null;
+                }
+
+                return number_format($lat, 5, '.', '').', '.number_format($lng, 5, '.', '');
+            })
+            ->placeholder('-')
+            ->wrap()
+            ->searchable()
+            ->toggleable();
     }
 
     public static function getPages(): array

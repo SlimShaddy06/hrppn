@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Filament\Resources\MyLeaves\Pages;
 
 use App\Filament\Resources\MyLeaves\MyLeaveResource;
-use App\Models\LeaveEntitlement;
 use App\Services\Leave\LeaveEntitlementService;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -27,22 +26,15 @@ class ListMyLeaves extends ListRecords
     {
         $employment = MyLeaveResource::resolveActiveEmployment();
         $year = (int) now()->year;
-        $entitlements = collect();
-
-        if ($employment !== null) {
-            app(LeaveEntitlementService::class)->ensureYearEntitlements($employment, $year);
-            $entitlements = LeaveEntitlement::query()
-                ->withoutGlobalScope('branch')
-                ->with('leaveType')
-                ->where('employment_id', $employment->getKey())
-                ->where('year', $year)
-                ->get();
-        }
+        $entitlements = $employment !== null
+            ? app(LeaveEntitlementService::class)->getVisibleEntitlementsForApplication($employment, $year)
+            : collect();
 
         return view('filament.resources.my-leaves.header', [
             'heading' => $this->getHeading(),
             'actions' => $this->getCachedHeaderActions(),
             'entitlements' => $entitlements,
+            'year' => $year,
         ]);
     }
 }

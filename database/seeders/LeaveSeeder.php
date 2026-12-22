@@ -112,6 +112,7 @@ class LeaveSeeder extends Seeder
                         'adjusted_days' => 0.0,
                         'used_days' => $usedDays,
                         'pending_days' => 0.0,
+                        'is_assigned' => $leaveType->code === 'AL',
                         'created_at' => $now,
                         'updated_at' => $now,
                     ];

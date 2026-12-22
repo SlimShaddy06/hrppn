@@ -118,6 +118,7 @@ class MyAttendance extends Page
         $todayLog = $employment !== null
             ? AttendanceLog::query()
                 ->withoutGlobalScope('branch')
+                ->with('branch')
                 ->where('employment_id', $employment->getKey())
                 ->whereDate('work_date', $today)
                 ->first()
@@ -126,6 +127,7 @@ class MyAttendance extends Page
         $recentLogs = $employment !== null
             ? AttendanceLog::query()
                 ->withoutGlobalScope('branch')
+                ->with('branch')
                 ->where('employment_id', $employment->getKey())
                 ->orderByDesc('work_date')
                 ->limit(15)

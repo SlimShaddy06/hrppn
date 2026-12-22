@@ -8,6 +8,8 @@ use App\Enums\LeaveStatus;
 use App\Enums\PayrollStatus;
 use App\Filament\Resources\LeaveEntitlements\LeaveEntitlementResource;
 use App\Filament\Resources\LeaveEntitlements\Pages\ListLeaveEntitlements;
+use App\Filament\Resources\MyLeaves\MyLeaveResource;
+use App\Filament\Resources\MyLeaves\Pages\CreateMyLeave;
 use App\Filament\Resources\MyLeaves\Pages\ListMyLeaves;
 use App\Models\Branch;
 use App\Models\Employee;
@@ -522,4 +524,129 @@ it('lets HR admin record staff leave or replacement days using date pickers and 
         ->assertHasNoActionErrors();
 
     expect($nextYearEnt->fresh()?->entitled_days)->toBe(18.0);
+});
+
+it('shows only annual leave and remaining balance when applying, unless admin assigns another leave type to that user', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+
+    /** @var Employee $employee */
+    $employee = Employee::query()->where('user_id', $staffUser->getKey())->firstOrFail();
+    /** @var Employment $employment */
+    $employment = Employment::query()->where('employee_id', $employee->getKey())->where('is_archived', false)->firstOrFail();
+
+    /** @var LeaveType $annual */
+    $annual = LeaveType::query()->where('code', 'AL')->firstOrFail();
+    /** @var LeaveType $medical */
+    $medical = LeaveType::query()->where('code', 'MC')->firstOrFail();
+    /** @var LeaveType $hospital */
+    $hospital = LeaveType::query()->where('code', 'HL')->firstOrFail();
+    /** @var LeaveType $replacement */
+    $replacement = LeaveType::query()->where('code', 'RL')->firstOrFail();
+
+    $year = (int) now()->year;
+    /** @var LeaveEntitlement $alEntitlement */
+    $alEntitlement = LeaveEntitlement::query()
+        ->where('employment_id', $employment->getKey())
+        ->where('leave_type_id', $annual->getKey())
+        ->where('year', $year)
+        ->firstOrFail();
+
+    $expectedAlBalance = number_format($alEntitlement->available_days, 1);
+
+    // 1. Staff opens /my-leaves and /my-leaves/create: sees ONLY Annual Leave + remaining balance
+    $this->actingAs($staffUser);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    $this->get("/admin/{$besut->code}/my-leaves")
+        ->assertOk()
+        ->assertSee('Cuti Tahunan')
+        ->assertSee($expectedAlBalance)
+        ->assertDontSee('Cuti Sakit')
+        ->assertDontSee('Cuti Hospitalisasi')
+        ->assertDontSee('Cuti Kecemasan');
+
+    $this->get("/admin/{$besut->code}/my-leaves/create")
+        ->assertOk()
+        ->assertSee('Cuti Tahunan')
+        ->assertSee("Baki: {$expectedAlBalance} hari")
+        ->assertDontSee('Cuti Sakit')
+        ->assertDontSee('Cuti Hospitalisasi');
+
+    $visibleTypes = MyLeaveResource::getVisibleEntitlements($employment, $year)->pluck('leave_type_id')->all();
+    expect($visibleTypes)->toBe([$annual->getKey()]);
+
+    // Unassigned leave type cannot be submitted via CreateMyLeave
+    Livewire::test(CreateMyLeave::class)
+        ->fillForm([
+            'leave_type_id' => $medical->getKey(),
+            'start_date' => "{$year}-06-06",
+            'end_date' => "{$year}-06-06",
+            'reason' => 'Cuba mohon MC tanpa tetapan admin',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['leave_type_id']);
+
+    // 2. Admin sets Medical Leave (MC) for this specific user via create_manual, and adds Replacement Leave (RL)
+    $this->actingAs($besutAdmin);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    Livewire::test(ListLeaveEntitlements::class)
+        ->callAction('create_manual', data: [
+            'employment_id' => $employment->getKey(),
+            'leave_type_id' => $medical->getKey(),
+            'year' => (string) $year,
+            'entitled_days' => '12',
+        ])
+        ->assertHasNoActionErrors();
+
+    /** @var LeaveEntitlement $rlEntitlement */
+    $rlEntitlement = LeaveEntitlement::query()
+        ->where('employment_id', $employment->getKey())
+        ->where('leave_type_id', $replacement->getKey())
+        ->where('year', $year)
+        ->firstOrFail();
+
+    app(LeaveEntitlementService::class)->adjustBalance($rlEntitlement, 2.0, 'Cuti Gantian Program', $besutAdmin);
+
+    // 3. Staff now sees Annual Leave + assigned Medical Leave (12.0) + Replacement Leave (2.0), still NOT unassigned HL
+    $this->actingAs($staffUser);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    $this->get("/admin/{$besut->code}/my-leaves")
+        ->assertOk()
+        ->assertSee('Cuti Tahunan')
+        ->assertSee('Cuti Sakit')
+        ->assertSee('12.0')
+        ->assertSee('Cuti Gantian')
+        ->assertSee('2.0')
+        ->assertDontSee('Cuti Hospitalisasi');
+
+    $this->get("/admin/{$besut->code}/my-leaves/create")
+        ->assertOk()
+        ->assertSee('Cuti Tahunan')
+        ->assertSee('Baki: 12.0 hari')
+        ->assertSee('Baki: 2.0 hari')
+        ->assertDontSee('Cuti Hospitalisasi');
+
+    $visibleAfterAssign = MyLeaveResource::getVisibleEntitlements($employment, $year)->pluck('leave_type_id')->all();
+    expect($visibleAfterAssign)->toContain($annual->getKey(), $medical->getKey(), $replacement->getKey());
+    expect($visibleAfterAssign)->not->toContain($hospital->getKey());
+
+    // 4. ApplyTimeOff shows only AL + assigned half-day leave (RL) with balance (not MC which disallows half-day, nor unassigned EL)
+    $this->get("/admin/{$besut->code}/apply-time-off")
+        ->assertOk()
+        ->assertSee('Cuti Tahunan')
+        ->assertSee('Cuti Gantian')
+        ->assertSee('Baki: 2.0 hari')
+        ->assertDontSee('Cuti Kecemasan');
 });

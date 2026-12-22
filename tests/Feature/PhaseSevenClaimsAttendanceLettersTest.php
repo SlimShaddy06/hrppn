@@ -8,6 +8,7 @@ use App\Enums\EmploymentStatus;
 use App\Enums\PayrollStatus;
 use App\Enums\SystemRole;
 use App\Filament\Resources\MyClaims\Pages\CreateMyClaim;
+use App\Models\AttendanceLog;
 use App\Models\Branch;
 use App\Models\Claim;
 use App\Models\ClaimType;
@@ -29,6 +30,7 @@ use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
@@ -375,4 +377,114 @@ it('optimizes claim receipt uploads, displays receipt controls in claim tables, 
     // Other branch admin cannot access receipt
     session()->flush();
     $this->actingAs($kemamanAdmin)->get($downloadUrl)->assertForbidden();
+});
+
+it('resolves and displays check-in and check-out location names on attendance logs and my-attendance', function (): void {
+    config()->set('hrppn.attendance.reverse_geocode_enabled', true);
+
+    Http::fake([
+        'nominatim.openstreetmap.org/reverse*' => Http::sequence()
+            ->push([
+                'name' => 'Wisma Peladang',
+                'address' => [
+                    'road' => 'Jalan Sultan Mohamad',
+                    'suburb' => 'Gong Kapas',
+                    'city' => 'Kuala Terengganu',
+                    'state' => 'Terengganu',
+                ],
+            ], 200)
+            ->push([
+                'address' => [
+                    'road' => 'Jalan Pantai Batu Buruk',
+                    'suburb' => 'Batu Buruk',
+                    'city' => 'Kuala Terengganu',
+                    'state' => 'Terengganu',
+                ],
+            ], 200),
+    ]);
+
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($ppn);
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    $employee = Employee::query()->create(['full_name' => 'Zaki Lokasi', 'ic_no' => '910101-11-5123']);
+    $employment = Employment::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employee_id' => $employee->getKey(),
+        'staff_no' => 'PPN-LOC-01',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 300000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $attendance = app(AttendanceService::class);
+    $log = $attendance->clockIn(
+        employment: $employment,
+        timestamp: CarbonImmutable::parse('2027-11-10 08:05:00', 'Asia/Kuala_Lumpur'),
+        lat: 5.3198123,
+        lng: 103.1324567,
+        enforceGeofence: false,
+    );
+    expect($log->clock_in_location)->toBe('Wisma Peladang, Jalan Sultan Mohamad, Gong Kapas, Kuala Terengganu');
+
+    $log = $attendance->clockOut(
+        employment: $employment,
+        timestamp: CarbonImmutable::parse('2027-11-10 17:10:00', 'Asia/Kuala_Lumpur'),
+        lat: 5.3111000,
+        lng: 103.1555000,
+    );
+    expect($log->clock_out_location)->toBe('Jalan Pantai Batu Buruk, Batu Buruk, Kuala Terengganu, Terengganu');
+
+    // Legacy log without stored clock_in_location resolves in-memory from branch geofence (zero HTTP calls)
+    app(BranchContext::class)->setBranch($besut);
+    /** @var Employment $staffEmployment */
+    $staffEmployment = Employment::query()->whereHas('employee', fn ($q) => $q->where('user_id', $staffUser->getKey()))->firstOrFail();
+
+    $besut->update([
+        'latitude' => 5.7351000,
+        'longitude' => 102.4951000,
+        'geofence_radius_meters' => 200,
+    ]);
+
+    AttendanceLog::query()->withoutGlobalScope('branch')->create([
+        'branch_id' => $besut->getKey(),
+        'employment_id' => $staffEmployment->getKey(),
+        'employee_id' => $staffEmployment->employee_id,
+        'work_date' => '2027-11-11',
+        'clock_in_at' => CarbonImmutable::parse('2027-11-11 08:00:00', 'Asia/Kuala_Lumpur'),
+        'clock_in_lat' => 5.7351000,
+        'clock_in_lng' => 102.4951000,
+        'is_within_geofence' => true,
+        'source' => 'web',
+        'status' => AttendanceStatus::Present,
+        'late_minutes' => 0,
+        'early_leave_minutes' => 0,
+    ]);
+
+    $this->actingAs($staffUser)->get("/admin/{$besut->code}/my-attendance")
+        ->assertOk()
+        ->assertSee($besut->name);
+
+    session()->flush();
+    app(BranchContext::class)->setBranch($ppn);
+
+    $this->actingAs($hrPpn)->get("/admin/{$ppn->code}/attendance-logs")
+        ->assertOk()
+        ->assertSee('Lokasi Masuk')
+        ->assertSee('Lokasi Keluar')
+        ->assertSee('Wisma Peladang, Jalan Sultan Mohamad, Gong Kapas, Kuala Terengganu')
+        ->assertSee('Jalan Pantai Batu Buruk, Batu Buruk, Kuala Terengganu, Terengganu');
+
+    // Only 2 HTTP calls were made (clockIn + clockOut), zero during table/page rendering
+    Http::assertSentCount(2);
 });

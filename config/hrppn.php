@@ -21,6 +21,11 @@ return [
         'en' => 'English',
     ],
 
+    'attendance' => [
+        'reverse_geocode_enabled' => (bool) env('ATTENDANCE_REVERSE_GEOCODE', true),
+        'geo_cache_store' => (string) env('ATTENDANCE_GEO_CACHE_STORE', 'file'),
+    ],
+
     'security' => [
         'session_timeout_minutes' => (int) env('HRPPN_SESSION_TIMEOUT_MINUTES', 30),
         'login_max_attempts' => (int) env('HRPPN_LOGIN_MAX_ATTEMPTS', 5),

@@ -31,6 +31,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
@@ -170,6 +171,14 @@ class LeaveEntitlementResource extends Resource
                     ->state(fn (LeaveEntitlement $record): string => number_format($record->available_days, 1))
                     ->badge()
                     ->color('success')
+                    ->alignCenter(),
+
+                ToggleColumn::make('is_assigned')
+                    ->label(__('hrppn.resources.leave_entitlement.fields.is_assigned'))
+                    ->disabled(fn (LeaveEntitlement $record): bool => $record->leaveType->code === 'AL' || ! Gate::allows('update', $record))
+                    ->tooltip(fn (LeaveEntitlement $record): ?string => $record->leaveType->code === 'AL'
+                        ? __('hrppn.resources.leave_entitlement.fields.always_visible_al')
+                        : null)
                     ->alignCenter(),
             ])
             ->filters([

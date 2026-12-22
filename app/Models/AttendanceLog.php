@@ -25,6 +25,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property float|null $clock_in_lng
  * @property float|null $clock_out_lat
  * @property float|null $clock_out_lng
+ * @property string|null $clock_in_location
+ * @property string|null $clock_out_location
  * @property int|null $clock_in_distance_m
  * @property bool $is_within_geofence
  * @property string|null $selfie_path
@@ -56,6 +58,8 @@ class AttendanceLog extends Model
         'clock_in_lng',
         'clock_out_lat',
         'clock_out_lng',
+        'clock_in_location',
+        'clock_out_location',
         'clock_in_distance_m',
         'is_within_geofence',
         'selfie_path',

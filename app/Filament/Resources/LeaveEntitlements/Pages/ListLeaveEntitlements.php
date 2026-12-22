@@ -125,6 +125,7 @@ class ListLeaveEntitlements extends ListRecords
                         ],
                         [
                             'entitled_days' => $entitledDays,
+                            'is_assigned' => true,
                         ],
                     );
 
