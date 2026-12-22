@@ -493,7 +493,7 @@ class ProvisionBranchDefaultsAction
             'ViewAny:Tp1Declaration', 'View:Tp1Declaration', 'Create:Tp1Declaration', 'Approve:Tp1Declaration',
             'ViewAny:ClaimType', 'View:ClaimType', 'Create:ClaimType', 'Update:ClaimType', 'Delete:ClaimType',
             'ViewAny:Claim', 'View:Claim', 'Create:Claim', 'Delete:Claim', 'Approve:Claim',
-            'ViewAny:AttendanceLog', 'View:AttendanceLog', 'Create:AttendanceLog',
+            'ViewAny:AttendanceLog', 'View:AttendanceLog', 'Create:AttendanceLog', 'Delete:AttendanceLog',
             'ViewAny:LetterTemplate', 'View:LetterTemplate', 'Create:LetterTemplate', 'Update:LetterTemplate', 'Delete:LetterTemplate',
             'ViewAny:GeneratedLetter', 'View:GeneratedLetter', 'Create:GeneratedLetter',
         ];

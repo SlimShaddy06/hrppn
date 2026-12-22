@@ -25,6 +25,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -90,13 +91,15 @@ class BranchResource extends Resource
                             ->label(__('hrppn.resources.branch.fields.type'))
                             ->options(BranchType::options())
                             ->required()
-                            ->default(BranchType::PPK->value),
+                            ->default(BranchType::PPK->value)
+                            ->disabled(fn (string $operation): bool => $operation === 'edit' && ! User::isCurrentSuperAdmin()),
 
                         TextInput::make('code')
                             ->label(__('hrppn.resources.branch.fields.code'))
                             ->required()
                             ->maxLength(30)
-                            ->unique(ignoreRecord: true),
+                            ->unique(ignoreRecord: true)
+                            ->disabled(fn (string $operation): bool => $operation === 'edit' && ! User::isCurrentSuperAdmin()),
 
                         TextInput::make('name')
                             ->label(__('hrppn.resources.branch.fields.name'))
@@ -172,6 +175,9 @@ class BranchResource extends Resource
                             ->default(config('hrppn.organization.default_weekend_days', ['friday', 'saturday']))
                             ->columns(4)
                             ->required()
+                            ->columnSpanFull(),
+
+                        View::make('filament.resources.branches.location-picker')
                             ->columnSpanFull(),
 
                         TextInput::make('latitude')

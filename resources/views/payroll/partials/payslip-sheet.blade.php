@@ -14,7 +14,7 @@
                             </td>
                         @endif
                         <td style="vertical-align: middle;">
-                            <div class="org-title">{{ $branch ? "{$branch->code} — {$branch->name}" : 'HRPPN' }}</div>
+                            <div class="org-title">{{ $branch ? "{$branch->code} — {$branch->name}" : 'HRMS' }}</div>
                             <div class="org-sub">Pertubuhan Peladang Negeri Terengganu (PPN)</div>
                             @if ($branch?->address)
                                 <div class="org-sub">{{ $branch->address }}</div>

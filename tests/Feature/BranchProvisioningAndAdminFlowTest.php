@@ -7,6 +7,7 @@ use App\Enums\SystemRole;
 use App\Filament\Pages\ApplyTimeOff;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Resources\Branches\Pages\CreateBranch;
+use App\Filament\Resources\Branches\Pages\EditBranch;
 use App\Filament\Resources\Employments\Pages\CreateEmployment;
 use App\Filament\Resources\Employments\Pages\EditEmployment;
 use App\Filament\Resources\Employments\Pages\ListEmployments;
@@ -550,4 +551,97 @@ it('provisions leave types, leave policies, and claim types for new branches so 
         ])
         ->call('create')
         ->assertHasNoFormErrors();
+});
+
+it('lets Super Admin, Admin PPN, and Admin PPK set office geofence location via popup map picker on branch edit', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    // 1. Admin PPN sets PPN office location
+    $this->actingAs($hrPpn);
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    $this->get("/admin/{$ppn->code}/branches/{$ppn->getKey()}/edit")
+        ->assertOk()
+        ->assertSee('Pilih Lokasi di Peta')
+        ->assertSee('Tetapkan Lokasi Pejabat (Drop Pin)');
+
+    Livewire::test(EditBranch::class, ['record' => $ppn->getKey()])
+        ->fillForm([
+            'latitude' => 5.319812,
+            'longitude' => 103.132456,
+            'geofence_radius_meters' => 250,
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $ppn->refresh();
+    expect((float) $ppn->latitude)->toBe(5.319812);
+    expect((float) $ppn->longitude)->toBe(103.132456);
+    expect($ppn->geofence_radius_meters)->toBe(250);
+
+    // 2. Admin PPK sets own PPK office location, and cannot edit PPN
+    session()->flush();
+    $this->actingAs($besutAdmin);
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    $this->get("/admin/{$besut->code}/branches/{$ppn->getKey()}/edit")
+        ->assertNotFound();
+
+    $this->get("/admin/{$besut->code}/branches/{$besut->getKey()}/edit")
+        ->assertOk()
+        ->assertSee('Pilih Lokasi di Peta');
+
+    Livewire::test(EditBranch::class, ['record' => $besut->getKey()])
+        ->fillForm([
+            'latitude' => 5.735100,
+            'longitude' => 102.495100,
+            'geofence_radius_meters' => 300,
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $besut->refresh();
+    expect((float) $besut->latitude)->toBe(5.7351);
+    expect((float) $besut->longitude)->toBe(102.4951);
+    expect($besut->geofence_radius_meters)->toBe(300);
+
+    // 3. Super Admin can also edit any branch location
+    session()->flush();
+    $this->actingAs($superAdmin);
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    $this->get("/admin/{$ppn->code}/branches/{$besut->getKey()}/edit")
+        ->assertOk()
+        ->assertSee('Pilih Lokasi di Peta');
+
+    Livewire::test(EditBranch::class, ['record' => $besut->getKey()])
+        ->fillForm([
+            'latitude' => 5.833000,
+            'longitude' => 102.550000,
+            'geofence_radius_meters' => 200,
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $besut->refresh();
+    expect((float) $besut->latitude)->toBe(5.833);
+    expect((float) $besut->longitude)->toBe(102.55);
+    expect($besut->geofence_radius_meters)->toBe(200);
 });

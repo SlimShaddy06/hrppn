@@ -2,7 +2,7 @@
 
 return [
     'app' => [
-        'name' => 'HRPPN',
+        'name' => 'HRMS',
         'full_name' => 'Sistem HR & Payroll Pertubuhan Peladang Negeri Terengganu',
         'tagline' => 'Pengurusan Sumber Manusia & Gaji Bersepadu PPN & PPK',
     ],
@@ -49,7 +49,7 @@ return [
         'portal_badge' => 'Portal Rasmi Sumber Manusia & Gaji',
         'organization_name' => 'Pertubuhan Peladang Negeri Terengganu',
         'authorized_access' => 'Akses Pengguna Berdaftar',
-        'login_heading' => 'Log Masuk HRPPN',
+        'login_heading' => 'Log Masuk HRMS',
         'login_subheading' => 'Sila masukkan maklumat pengenalan anda untuk mengakses sistem.',
         'login_identifier_label' => 'No. Kad Pengenalan atau E-mel',
         'login_identifier_placeholder' => 'cth. 900512115123 atau Emel',
@@ -115,7 +115,7 @@ return [
 
     'enums' => [
         'branch_type' => [
-            'PPN' => 'PPN (Ibu Pejabat Negeri)',
+            'PPN' => 'PPN (Cawangan)',
             'PPK' => 'PPK (Cawangan Kawasan)',
         ],
         'system_role' => [
@@ -283,7 +283,7 @@ return [
             'other' => 'Lain-lain',
         ],
         'transfer_status' => [
-            'pending' => 'Menunggu Kelulusan HR PPN',
+            'pending' => 'Menunggu Kelulusan Super Admin',
             'approved' => 'Diluluskan',
             'rejected' => 'Ditolak',
             'cancelled' => 'Dibatalkan',
@@ -436,6 +436,27 @@ return [
                 'weekend_days' => 'Lalai negeri Terengganu ialah Jumaat & Sabtu (hari bekerja Ahad–Khamis).',
                 'admin_account' => 'Akaun pentadbir ini akan diberi akses penuh mengurus staf bagi cawangan ini (Pentadbir PPK bagi PPK, atau HR PPN bagi PPN) dan boleh log masuk menggunakan No. KP atau e-mel.',
                 'admin_name' => 'Jika dibiarkan kosong, nama lalai ialah "Admin [Nama Cawangan]".',
+            ],
+            'location_picker' => [
+                'heading' => 'Lokasi Pejabat di Peta (Drop Pin)',
+                'open_button' => 'Pilih Lokasi di Peta',
+                'pin_set' => 'Pin ditetapkan',
+                'pin_unset' => 'Koordinat pejabat belum ditetapkan. Klik butang untuk letak pin di peta.',
+                'modal_title' => 'Tetapkan Lokasi Pejabat (Drop Pin)',
+                'modal_subtitle' => 'Klik di atas peta atau seret penanda pin ke lokasi pejabat, kemudian tekan "Gunakan Lokasi Ini" dan Simpan.',
+                'search_placeholder' => 'Cari nama tempat / jalan / daerah...',
+                'search_button' => 'Cari',
+                'use_my_location' => 'Lokasi Semasa Saya',
+                'loading_map' => 'Memuatkan peta...',
+                'selected_coords' => 'Koordinat Dipilih',
+                'cancel' => 'Batal',
+                'apply' => 'Gunakan Lokasi Ini',
+                'map_load_error' => 'Peta gagal dimuatkan. Anda masih boleh memasukkan latitud & longitud secara manual.',
+                'gps_unsupported' => 'Pelayar tidak menyokong GPS.',
+                'gps_captured' => 'Pin diletakkan pada lokasi GPS semasa anda.',
+                'gps_failed' => 'Gagal mendapatkan lokasi GPS semasa. Sila pilih terus pada peta.',
+                'search_not_found' => 'Lokasi tidak ditemui. Cuba kata kunci lain atau klik terus pada peta.',
+                'search_failed' => 'Carian alamat tidak dapat disambungkan buat sementara waktu.',
             ],
         ],
         'user' => [
@@ -1251,6 +1272,7 @@ return [
                 'work_date' => 'Tarikh',
                 'staff_no' => 'No. Staf',
                 'employee' => 'Nama Staf',
+                'department' => 'Jabatan / Bahagian',
                 'clock_in' => 'Masuk',
                 'clock_out' => 'Keluar',
                 'clock_in_location' => 'Lokasi Masuk',
@@ -1262,10 +1284,17 @@ return [
                 'source' => 'Sumber',
                 'status' => 'Status',
             ],
+            'filters' => [
+                'date_from' => 'Tarikh Dari',
+                'date_until' => 'Tarikh Hingga',
+            ],
             'actions' => [
                 'import_csv' => 'Import Biometrik (CSV)',
                 'csv_file' => 'Fail CSV (staff_no, work_date, clock_in, clock_out)',
                 'imported_notice' => ':count rekod kehadiran diimport (:errors ralat).',
+                'confirm_password' => 'Kata Laluan Admin',
+                'confirm_password_placeholder' => 'Masukkan kata laluan anda untuk mengesahkan pemadaman',
+                'delete_warning' => 'Rekod kehadiran akan dipadam secara kekal daripada senarai kehadiran dan direkodkan dalam log audit. Staf berkaitan boleh masuk kerja semula bagi tarikh tersebut jika perlu.',
             ],
         ],
         'letter_template' => [
@@ -1570,7 +1599,7 @@ return [
         'transfer_only_active_employment' => 'Hanya rekod perkhidmatan aktif yang boleh dimohon pertukaran cawangan.',
         'transfer_same_branch' => 'Cawangan destinasi mesti berbeza daripada cawangan semasa.',
         'transfer_already_pending' => 'Terdapat permohonan pertukaran yang masih menunggu kelulusan untuk rekod ini.',
-        'only_hr_ppn_can_approve_transfer' => 'Hanya HR PPN atau Super Admin dibenarkan meluluskan atau menolak pertukaran cawangan.',
+        'only_hr_ppn_can_approve_transfer' => 'Hanya Super Admin dibenarkan meluluskan atau menolak pertukaran cawangan.',
         'transfer_not_pending' => 'Permohonan pertukaran ini telah pun diputuskan.',
         'payroll_run_locked' => 'Pemprosesan gaji yang telah dikunci tidak boleh diubah lagi.',
         'payroll_locked' => 'Pemprosesan gaji yang telah dikunci tidak boleh diubah lagi.',
@@ -1622,7 +1651,7 @@ return [
         'greeting_morning' => 'Selamat Pagi, :name',
         'greeting_afternoon' => 'Selamat Petang, :name',
         'greeting_evening' => 'Selamat Malam, :name',
-        'subtitle' => 'Selamat datang ke HRPPN • Cawangan Aktif: :branch',
+        'subtitle' => 'Selamat datang ke HRMS • Cawangan Aktif: :branch',
         'total_staff' => 'Jumlah Staf',
         'view_details' => 'Lihat butiran',
         'view_all' => 'Lihat semua',

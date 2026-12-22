@@ -7,11 +7,13 @@ use App\Enums\ClaimStatus;
 use App\Enums\EmploymentStatus;
 use App\Enums\PayrollStatus;
 use App\Enums\SystemRole;
+use App\Filament\Resources\AttendanceLogs\Pages\ListAttendanceLogs;
 use App\Filament\Resources\MyClaims\Pages\CreateMyClaim;
 use App\Models\AttendanceLog;
 use App\Models\Branch;
 use App\Models\Claim;
 use App\Models\ClaimType;
+use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeeDocument;
 use App\Models\Employment;
@@ -30,6 +32,7 @@ use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -494,4 +497,157 @@ it('resolves and displays check-in and check-out location names on attendance lo
         ->assertSee('Lokasi Keluar')
         ->assertSee('Wisma Peladang, Jalan Sultan Mohamad, Gong Kapas, Kuala Terengganu')
         ->assertSee('Batu Buruk, Kuala Terengganu, Terengganu');
+});
+
+it('allows admin to filter attendance by date and department, sort columns, and delete with password confirmation', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    /** @var User $staffUser */
+    $staffUser = User::query()->where('email', 'staf.bst@ppn.test')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($ppn);
+
+    $deptA = Department::query()->firstOrCreate(
+        ['branch_id' => $ppn->getKey(), 'code' => 'DEPT-A'],
+        ['name_ms' => 'Bahagian Kewangan Test', 'name_en' => 'Finance Dept Test', 'is_active' => true],
+    );
+    $deptB = Department::query()->firstOrCreate(
+        ['branch_id' => $ppn->getKey(), 'code' => 'DEPT-B'],
+        ['name_ms' => 'Bahagian Operasi Test', 'name_en' => 'Operations Dept Test', 'is_active' => true],
+    );
+
+    $empA = Employee::query()->create(['full_name' => 'Ali Kewangan', 'ic_no' => '900101-11-5001']);
+    $employmentA = Employment::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employee_id' => $empA->getKey(),
+        'department_id' => $deptA->getKey(),
+        'staff_no' => 'PPN-DEL-01',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 300000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $empB = Employee::query()->create(['full_name' => 'Badrul Operasi', 'ic_no' => '900101-11-5002']);
+    $employmentB = Employment::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employee_id' => $empB->getKey(),
+        'department_id' => $deptB->getKey(),
+        'staff_no' => 'PPN-DEL-02',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 300000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $logA1 = AttendanceLog::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employment_id' => $employmentA->getKey(),
+        'employee_id' => $empA->getKey(),
+        'work_date' => '2027-12-01',
+        'clock_in_at' => CarbonImmutable::parse('2027-12-01 08:00:00', 'Asia/Kuala_Lumpur'),
+        'clock_in_location' => 'Wisma Peladang',
+        'is_within_geofence' => true,
+        'source' => 'web',
+        'status' => AttendanceStatus::Present,
+        'late_minutes' => 0,
+        'early_leave_minutes' => 0,
+    ]);
+
+    $logB1 = AttendanceLog::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employment_id' => $employmentB->getKey(),
+        'employee_id' => $empB->getKey(),
+        'work_date' => '2027-12-02',
+        'clock_in_at' => CarbonImmutable::parse('2027-12-02 08:25:00', 'Asia/Kuala_Lumpur'),
+        'clock_in_location' => 'Pejabat Operasi',
+        'is_within_geofence' => true,
+        'source' => 'web',
+        'status' => AttendanceStatus::Late,
+        'late_minutes' => 25,
+        'early_leave_minutes' => 0,
+    ]);
+
+    $logA2 = AttendanceLog::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employment_id' => $employmentA->getKey(),
+        'employee_id' => $empA->getKey(),
+        'work_date' => '2027-12-03',
+        'clock_in_at' => CarbonImmutable::parse('2027-12-03 08:05:00', 'Asia/Kuala_Lumpur'),
+        'clock_in_location' => 'Wisma Peladang',
+        'is_within_geofence' => true,
+        'source' => 'web',
+        'status' => AttendanceStatus::Present,
+        'late_minutes' => 5,
+        'early_leave_minutes' => 0,
+    ]);
+
+    // Staff cannot delete attendance logs
+    expect(Gate::forUser($staffUser)->allows('delete', $logA1))->toBeFalse();
+
+    $this->actingAs($hrPpn);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    // 1. Date filter + Department filter + Sort by columns
+    Livewire::test(ListAttendanceLogs::class)
+        ->filterTable('work_date', [
+            'date_from' => '2027-12-01',
+            'date_until' => '2027-12-02',
+        ])
+        ->assertCanSeeTableRecords([$logA1, $logB1])
+        ->assertCanNotSeeTableRecords([$logA2])
+        ->resetTableFilters()
+        ->filterTable('department_id', (string) $deptA->getKey())
+        ->assertCanSeeTableRecords([$logA1, $logA2])
+        ->assertCanNotSeeTableRecords([$logB1])
+        ->resetTableFilters()
+        ->sortTable('employee.full_name', 'asc')
+        ->assertCanSeeTableRecords([$logA1, $logA2, $logB1])
+        ->sortTable('employment.department.localized_name', 'desc')
+        ->assertCanSeeTableRecords([$logB1, $logA1, $logA2])
+        ->sortTable('late_minutes', 'desc')
+        ->assertCanSeeTableRecords([$logB1, $logA2, $logA1], inOrder: true);
+
+    // 2. Wrong password blocks delete
+    Livewire::test(ListAttendanceLogs::class)
+        ->callTableAction('delete', $logA1, data: [
+            'current_password' => 'WrongPassword123!',
+        ])
+        ->assertHasTableActionErrors(['current_password']);
+
+    expect(AttendanceLog::query()->find($logA1->getKey()))->not->toBeNull();
+
+    // 3. Correct admin password deletes record and logs deletion
+    Livewire::test(ListAttendanceLogs::class)
+        ->callTableAction('delete', $logA1, data: [
+            'current_password' => 'Hrppn@2026!',
+        ])
+        ->assertHasNoTableActionErrors();
+
+    expect(AttendanceLog::query()->find($logA1->getKey()))->toBeNull();
+
+    // 4. Bulk delete also requires valid admin password
+    Livewire::test(ListAttendanceLogs::class)
+        ->callTableBulkAction('delete', [$logB1, $logA2], data: [
+            'current_password' => 'WrongPassword123!',
+        ])
+        ->assertHasTableBulkActionErrors(['current_password']);
+
+    expect(AttendanceLog::query()->find($logB1->getKey()))->not->toBeNull();
+
+    Livewire::test(ListAttendanceLogs::class)
+        ->callTableBulkAction('delete', [$logB1, $logA2], data: [
+            'current_password' => 'Hrppn@2026!',
+        ])
+        ->assertHasNoTableBulkActionErrors();
+
+    expect(AttendanceLog::query()->find($logB1->getKey()))->toBeNull();
+    expect(AttendanceLog::query()->find($logA2->getKey()))->toBeNull();
 });

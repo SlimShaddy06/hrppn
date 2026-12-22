@@ -178,7 +178,7 @@ class ReverseGeocoderService
         try {
             $response = Http::timeout(2)
                 ->withHeaders([
-                    'User-Agent' => config('app.name', 'HRPPN').'/1.0 (attendance-geocoder)',
+                    'User-Agent' => config('app.name', 'HRMS').'/1.0 (attendance-geocoder)',
                 ])
                 ->get('https://nominatim.openstreetmap.org/reverse', [
                     'format' => 'jsonv2',

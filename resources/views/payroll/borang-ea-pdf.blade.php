@@ -98,7 +98,7 @@
     </table>
 
     <p class="note">
-        Dokumen ini dijana secara elektronik melalui sistem HRPPN. / This statement is computer-generated via HRPPN.
+        Dokumen ini dijana secara elektronik melalui sistem HRMS. / This statement is computer-generated via HRMS.
     </p>
 </body>
 </html>

@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'name' => 'HRPPN',
+    'name' => 'HRMS',
 
     'organization' => [
         'parent_code' => 'PPN',

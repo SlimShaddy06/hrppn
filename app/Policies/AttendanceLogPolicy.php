@@ -42,6 +42,21 @@ class AttendanceLogPolicy
         return $user->can('Create:AttendanceLog');
     }
 
+    public function delete(User $user, AttendanceLog $log): bool
+    {
+        if (! ($user->isSuperAdmin() || $user->hasRole([SystemRole::HrPpn->value, SystemRole::BranchAdmin->value]))) {
+            return false;
+        }
+
+        return $this->sameBranch($user, $log->branch_id);
+    }
+
+    public function deleteAny(User $user): bool
+    {
+        return $user->isSuperAdmin()
+            || $user->hasRole([SystemRole::HrPpn->value, SystemRole::BranchAdmin->value]);
+    }
+
     protected function sameBranch(User $user, int $branchId): bool
     {
         $active = app(BranchContext::class)->id();

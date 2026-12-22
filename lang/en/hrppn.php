@@ -2,7 +2,7 @@
 
 return [
     'app' => [
-        'name' => 'HRPPN',
+        'name' => 'HRMS',
         'full_name' => 'Pertubuhan Peladang Negeri Terengganu HR & Payroll System',
         'tagline' => 'Integrated Human Resource & Payroll Management for PPN & PPK',
     ],
@@ -49,7 +49,7 @@ return [
         'portal_badge' => 'Official HR & Payroll Portal',
         'organization_name' => 'Pertubuhan Peladang Negeri Terengganu',
         'authorized_access' => 'Authorized User Access',
-        'login_heading' => 'Sign in to HRPPN',
+        'login_heading' => 'Sign in to HRMS',
         'login_subheading' => 'Enter your credentials to access your organization portal.',
         'login_identifier_label' => 'NRIC No. or Email Address',
         'login_identifier_placeholder' => 'e.g. 900512115123 or Email',
@@ -115,7 +115,7 @@ return [
 
     'enums' => [
         'branch_type' => [
-            'PPN' => 'PPN (State Headquarters)',
+            'PPN' => 'PPN (Branch)',
             'PPK' => 'PPK (Area Branch)',
         ],
         'system_role' => [
@@ -283,7 +283,7 @@ return [
             'other' => 'Other',
         ],
         'transfer_status' => [
-            'pending' => 'Pending HR PPN Approval',
+            'pending' => 'Pending Super Admin Approval',
             'approved' => 'Approved',
             'rejected' => 'Rejected',
             'cancelled' => 'Cancelled',
@@ -436,6 +436,27 @@ return [
                 'weekend_days' => 'Terengganu default rest days are Friday & Saturday (working days Sunday–Thursday).',
                 'admin_account' => 'This admin account will be granted branch management access (Branch Admin for PPK, or HR PPN for PPN) and can sign in using NRIC or email.',
                 'admin_name' => 'If left blank, defaults to "Admin [Branch Name]".',
+            ],
+            'location_picker' => [
+                'heading' => 'Office Map Location (Drop Pin)',
+                'open_button' => 'Pick Location on Map',
+                'pin_set' => 'Pin set',
+                'pin_unset' => 'Office coordinates not set yet. Click the button to drop a pin on the map.',
+                'modal_title' => 'Set Office Location (Drop Pin)',
+                'modal_subtitle' => 'Click anywhere on the map or drag the pin to the office location, then click "Use This Location" and Save.',
+                'search_placeholder' => 'Search place / road / district...',
+                'search_button' => 'Search',
+                'use_my_location' => 'Use My Current Location',
+                'loading_map' => 'Loading map...',
+                'selected_coords' => 'Selected Coordinates',
+                'cancel' => 'Cancel',
+                'apply' => 'Use This Location',
+                'map_load_error' => 'Failed to load map. You can still enter latitude & longitude manually.',
+                'gps_unsupported' => 'Browser geolocation is not supported.',
+                'gps_captured' => 'Pin moved to your current GPS location.',
+                'gps_failed' => 'Unable to capture current GPS location. Please pick directly on the map.',
+                'search_not_found' => 'Location not found. Try another keyword or click directly on the map.',
+                'search_failed' => 'Address search is temporarily unavailable.',
             ],
         ],
         'user' => [
@@ -1251,6 +1272,7 @@ return [
                 'work_date' => 'Date',
                 'staff_no' => 'Staff No.',
                 'employee' => 'Staff Name',
+                'department' => 'Department',
                 'clock_in' => 'Clock In',
                 'clock_out' => 'Clock Out',
                 'clock_in_location' => 'Check-In Location',
@@ -1262,10 +1284,17 @@ return [
                 'source' => 'Source',
                 'status' => 'Status',
             ],
+            'filters' => [
+                'date_from' => 'Date From',
+                'date_until' => 'Date Until',
+            ],
             'actions' => [
                 'import_csv' => 'Import Biometric (CSV)',
                 'csv_file' => 'CSV File (staff_no, work_date, clock_in, clock_out)',
                 'imported_notice' => ':count attendance logs imported (:errors errors).',
+                'confirm_password' => 'Admin Password',
+                'confirm_password_placeholder' => 'Enter your password to confirm deletion',
+                'delete_warning' => 'This attendance record will be permanently deleted and recorded in the audit log. The affected staff member can clock in again for that date if needed.',
             ],
         ],
         'letter_template' => [
@@ -1570,7 +1599,7 @@ return [
         'transfer_only_active_employment' => 'Only active employment records can request a branch transfer.',
         'transfer_same_branch' => 'Destination branch must differ from the current branch.',
         'transfer_already_pending' => 'A pending branch transfer request already exists for this record.',
-        'only_hr_ppn_can_approve_transfer' => 'Only HR PPN or Super Admin can approve or reject branch transfers.',
+        'only_hr_ppn_can_approve_transfer' => 'Only Super Admin can approve or reject branch transfers.',
         'transfer_not_pending' => 'This branch transfer request has already been decided.',
         'payroll_run_locked' => 'Locked payroll runs can no longer be modified.',
         'payroll_locked' => 'Locked payroll runs can no longer be modified.',
@@ -1622,7 +1651,7 @@ return [
         'greeting_morning' => 'Good Morning, :name',
         'greeting_afternoon' => 'Good Afternoon, :name',
         'greeting_evening' => 'Good Evening, :name',
-        'subtitle' => 'Welcome back to HRPPN • Active Branch: :branch',
+        'subtitle' => 'Welcome back to HRMS • Active Branch: :branch',
         'total_staff' => 'Total Staff',
         'view_details' => 'View details',
         'view_all' => 'View all',

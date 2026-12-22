@@ -363,12 +363,8 @@ class Dashboard extends BaseDashboard
             return SystemRole::tryFrom($roleName)?->getLabel() ?? $roleName;
         }
 
-        if ($user->isSuperAdmin()) {
+        if ($user->isSuperAdmin() || $user->isStateWideUser()) {
             return SystemRole::SuperAdmin->getLabel();
-        }
-
-        if ($user->isStateWideUser()) {
-            return SystemRole::HrPpn->getLabel();
         }
 
         return $tenant !== null ? SystemRole::Staff->getLabel() : '';
