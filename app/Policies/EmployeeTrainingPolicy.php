@@ -24,6 +24,10 @@ class EmployeeTrainingPolicy
 
     public function view(User $user, EmployeeTraining $training): bool
     {
+        if ($training->employee?->user_id === $user->getKey()) {
+            return true;
+        }
+
         $activeBranchId = app(BranchContext::class)->id();
 
         if ($activeBranchId !== null) {

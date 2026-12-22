@@ -24,6 +24,10 @@ class EmployeeDocumentPolicy
 
     public function view(User $user, EmployeeDocument $document): bool
     {
+        if ($document->employee?->user_id === $user->getKey()) {
+            return true;
+        }
+
         $activeBranchId = app(BranchContext::class)->id();
 
         if ($activeBranchId !== null) {

@@ -20,6 +20,8 @@
                 ->where('status', \App\Enums\ProfileUpdateStatus::Pending)
                 ->count();
             $accountUrl = \Filament\Facades\Filament::getProfileUrl();
+            $sections = $this->getProfileSections();
+            $currentSectionMeta = $sections[$activeSection] ?? $sections['personal'];
         @endphp
 
         <div class="space-y-6">
@@ -91,7 +93,7 @@
                         <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                             <div>
                                 <dt class="text-xs text-slate-500 dark:text-slate-400">{{ __('hrppn.my_profile.ic_no') }}</dt>
-                                <dd class="mt-0.5 font-medium text-slate-900 dark:text-slate-100">{{ $employee->masked_ic }}</dd>
+                                <dd class="mt-0.5 font-medium text-slate-900 dark:text-slate-100">{{ $employee->ic_no ?: '-' }}</dd>
                             </div>
                             <div>
                                 <dt class="text-xs text-slate-500 dark:text-slate-400">{{ __('hrppn.my_profile.joined_at') }}</dt>
@@ -135,8 +137,8 @@
                                 </dt>
                                 <dd class="mt-0.5 font-medium text-slate-900 dark:text-slate-100">
                                     {{ $employee->bank_name ?: '-' }}
-                                    @if ($employee->masked_bank_account !== '-')
-                                        <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ $employee->masked_bank_account }}</span>
+                                    @if (filled($employee->bank_account_no))
+                                        <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ $employee->bank_account_no }}</span>
                                     @endif
                                 </dd>
                             </div>
@@ -179,21 +181,72 @@
                 </div>
             </div>
 
-            {{-- Update Request Banner & Clean Unnested Form Sections --}}
+            {{-- Update Request Banner --}}
             <div class="rounded-xl border border-blue-200/80 bg-blue-50/70 px-4 py-3 text-xs text-blue-900 dark:border-blue-500/30 dark:bg-blue-950/30 dark:text-blue-100">
                 <div class="font-semibold">{{ __('hrppn.my_profile.form_heading') }}</div>
                 <p class="mt-0.5 opacity-90">{{ __('hrppn.my_profile.form_helper') }}</p>
             </div>
 
-            <form wire:submit="submitRequest" class="hrppn-staff-form space-y-6">
-                {{ $this->form }}
+            {{-- Detailed Multi-Section Profile Form Shell --}}
+            <div
+                x-data="{
+                    activeSection: $wire.entangle('activeSection').live,
+                }"
+                class="hrppn-staff-shell flex flex-col gap-6 lg:flex-row lg:items-start"
+            >
+                <aside class="hrppn-staff-sidebar w-full shrink-0 lg:sticky lg:top-20 lg:w-64 xl:w-72">
+                    <nav aria-label="My Profile Sections" class="flex flex-row gap-1 overflow-x-auto p-2 lg:flex-col lg:gap-0.5 lg:overflow-x-visible lg:px-0 lg:py-2">
+                        @foreach ($sections as $key => $item)
+                            <button
+                                type="button"
+                                x-on:click="activeSection = '{{ $key }}'"
+                                wire:click="setActiveSection('{{ $key }}')"
+                                :class="activeSection === '{{ $key }}' ? 'hrppn-staff-nav-item is-active' : 'hrppn-staff-nav-item'"
+                                class="hrppn-staff-nav-item {{ $activeSection === $key ? 'is-active' : '' }}"
+                            >
+                                <x-filament::icon
+                                    :icon="$item['icon']"
+                                    class="hrppn-staff-nav-icon h-5 w-5 shrink-0"
+                                />
+                                <span class="whitespace-nowrap lg:whitespace-normal">{{ $item['label'] }}</span>
+                            </button>
+                        @endforeach
+                    </nav>
+                </aside>
 
-                <div class="flex justify-end">
-                    <x-filament::button type="submit" icon="heroicon-o-paper-airplane">
-                        {{ __('hrppn.my_profile.submit_button') }}
-                    </x-filament::button>
+                <div class="hrppn-staff-content-card min-w-0 flex-1">
+                    <div class="mb-6 border-b border-slate-100 pb-4 dark:border-white/10">
+                        <h2 class="text-lg font-semibold text-slate-800 dark:text-slate-100">
+                            {{ $currentSectionMeta['heading'] }}
+                        </h2>
+                        @if (! empty($currentSectionMeta['description']))
+                            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                {{ $currentSectionMeta['description'] }}
+                            </p>
+                        @endif
+                    </div>
+
+                    @if ($errors->any())
+                        <div class="mb-5 rounded-lg border border-danger-300 bg-danger-50 p-3.5 text-sm text-danger-800 dark:border-danger-500/40 dark:bg-danger-950/40 dark:text-danger-200">
+                            <ul class="list-inside list-disc space-y-1">
+                                @foreach ($errors->all() as $error)
+                                    <li>{{ $error }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
+                    <form wire:submit="submitRequest" class="hrppn-staff-form space-y-6">
+                        {{ $this->form }}
+
+                        <div class="flex justify-end border-t border-slate-100 pt-5 dark:border-white/10">
+                            <x-filament::button type="submit" icon="heroicon-o-paper-airplane">
+                                {{ __('hrppn.my_profile.submit_button') }}
+                            </x-filament::button>
+                        </div>
+                    </form>
                 </div>
-            </form>
+            </div>
 
             {{-- History Card --}}
             <x-filament::section :heading="__('hrppn.my_profile.history_heading')" icon="heroicon-o-clock" icon-color="gray" :compact="true">

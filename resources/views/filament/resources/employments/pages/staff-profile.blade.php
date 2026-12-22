@@ -202,7 +202,7 @@
                                                 <td class="px-3 py-2 text-right">{{ number_format((float) $entitlement->carried_forward_days, 1) }}</td>
                                                 <td class="px-3 py-2 text-right">{{ number_format((float) $entitlement->used_days, 1) }}</td>
                                                 <td class="px-3 py-2 text-right font-semibold text-primary-600 dark:text-primary-400">
-                                                    {{ number_format((float) $entitlement->remainingDays(), 1) }}
+                                                    {{ number_format((float) $entitlement->available_days, 1) }}
                                                 </td>
                                             </tr>
                                         @endforeach

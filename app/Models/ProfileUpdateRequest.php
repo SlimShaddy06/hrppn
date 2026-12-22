@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\BloodType;
+use App\Enums\EducationLevel;
+use App\Enums\Gender;
+use App\Enums\IcColor;
+use App\Enums\MaritalStatus;
+use App\Enums\PcbCategory;
 use App\Enums\ProfileUpdateStatus;
 use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\HasAuditColumns;
-use App\Support\MalaysianIcParser;
+use App\Services\Employee\ProfileUpdateRequestService;
+use App\Support\MoneyHelper;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -97,21 +104,63 @@ class ProfileUpdateRequest extends Model
                 continue;
             }
 
-            if ($field === 'bank_account_no') {
-                $oldMasked = MalaysianIcParser::maskAccountNo(is_string($this->previous_snapshot[$field] ?? null) ? $this->previous_snapshot[$field] : null);
-                $newMasked = MalaysianIcParser::maskAccountNo(is_string($value) ? $value : null);
-                $labels[] = __('hrppn.resources.profile_update_request.fields.bank_account_no').": {$oldMasked} → {$newMasked}";
+            if (in_array($field, ProfileUpdateRequestService::ALLOWED_RELATIONS, true) && is_array($value)) {
+                $fieldLabel = __("hrppn.resources.profile_update_request.fields.{$field}");
+                $oldItems = is_array($this->previous_snapshot[$field] ?? null) ? $this->previous_snapshot[$field] : [];
+                $titles = collect($value)
+                    ->filter(fn (mixed $item): bool => is_array($item))
+                    ->map(fn (array $item): string => (string) ($item['name'] ?? $item['title'] ?? $item['employer_name'] ?? $item['institution'] ?? '-'))
+                    ->take(3)
+                    ->implode(', ');
+                $suffix = count($value) > 3 ? ', ...' : '';
+                $preview = $titles !== '' ? " ({$titles}{$suffix})" : '';
+                $labels[] = "{$fieldLabel}: ".count($oldItems).' → '.count($value)." {$preview}";
 
                 continue;
             }
 
             $fieldLabel = __("hrppn.resources.profile_update_request.fields.{$field}");
-            $oldVal = is_string($this->previous_snapshot[$field] ?? null) ? $this->previous_snapshot[$field] : '-';
-            $newVal = is_string($value) ? $value : '-';
+            $oldVal = $this->formatSummaryFieldValue($field, $this->previous_snapshot[$field] ?? null);
+            $newVal = $this->formatSummaryFieldValue($field, $value);
             $labels[] = "{$fieldLabel}: {$oldVal} → {$newVal}";
         }
 
         return implode(' | ', $labels);
+    }
+
+    private function formatSummaryFieldValue(string $field, mixed $raw): string
+    {
+        if ($raw === null || $raw === '') {
+            return '-';
+        }
+
+        if ($field === 'photo_path') {
+            return basename((string) $raw);
+        }
+
+        if ($field === 'has_zakat') {
+            return (bool) $raw ? __('hrppn.common.yes') : __('hrppn.common.no');
+        }
+
+        if ($field === 'zakat_amount_sen') {
+            return MoneyHelper::formatCents(is_numeric($raw) ? (int) $raw : 0);
+        }
+
+        $enumLabel = match ($field) {
+            'ic_color' => IcColor::tryFrom((string) $raw)?->getLabel(),
+            'gender' => Gender::tryFrom((string) $raw)?->getLabel(),
+            'blood_type' => BloodType::tryFrom((string) $raw)?->getLabel(),
+            'education_level' => EducationLevel::tryFrom((string) $raw)?->getLabel(),
+            'marital_status' => MaritalStatus::tryFrom((string) $raw)?->getLabel(),
+            'pcb_category' => PcbCategory::tryFrom((string) $raw)?->getLabel(),
+            default => null,
+        };
+
+        if ($enumLabel !== null) {
+            return $enumLabel;
+        }
+
+        return is_scalar($raw) ? (string) $raw : '-';
     }
 
     /**
