@@ -39,7 +39,7 @@ class LetterGeneratorService
 
             $placeholders = [
                 '{{nama}}' => $employment->employee->full_name,
-                '{{no_kp}}' => $employment->employee->masked_ic,
+                '{{no_kp}}' => $employment->employee->ic_no ?? '-',
                 '{{no_staf}}' => $employment->staff_no,
                 '{{jawatan}}' => $employment->position->localized_name ?? '-',
                 '{{jabatan}}' => $employment->department->localized_name ?? '-',

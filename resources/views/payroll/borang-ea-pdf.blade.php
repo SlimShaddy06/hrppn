@@ -45,7 +45,7 @@
         </tr>
         <tr>
             <td>No. KP / IC No.</td>
-            <td>{{ $emp->masked_ic }}</td>
+            <td>{{ $emp->ic_no ?? '-' }}</td>
             <td>No. Cukai / Tax Ref. No.</td>
             <td>{{ $emp->income_tax_no ?? '-' }}</td>
         </tr>

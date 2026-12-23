@@ -43,7 +43,7 @@
                     <td>{{ $index + 1 }}</td>
                     <td>{{ $item->staff_no }}</td>
                     <td>{{ $item->employee_name }}</td>
-                    <td>{{ $item->ic_no_masked ?? $item->employee->masked_ic }}</td>
+                    <td>{{ $item->employee->ic_no ?? $item->ic_no_masked ?? '-' }}</td>
                     <td>{{ $item->bank_name ?? $item->employee->bank_name ?? '-' }}</td>
                     <td>{{ $item->employee->bank_account_no ?? $item->bank_account_no_masked ?? '-' }}</td>
                     <td class="amount">{{ $fmt($item->net_salary_sen) }}</td>

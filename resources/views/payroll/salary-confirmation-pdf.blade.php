@@ -51,7 +51,7 @@
         </tr>
         <tr>
             <td>No. Kad Pengenalan / IC No.</td>
-            <td>{{ $employee->masked_ic }}</td>
+            <td>{{ $employee->ic_no ?? '-' }}</td>
         </tr>
         <tr>
             <td>No. Staf / Staff No.</td>

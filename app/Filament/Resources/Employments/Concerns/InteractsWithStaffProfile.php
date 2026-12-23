@@ -208,7 +208,7 @@ trait InteractsWithStaffProfile
             'full_name' => $employee->full_name,
             'first_name' => $firstName,
             'last_name' => $lastName,
-            'ic_no' => $canViewSensitive ? $employee->ic_no : $employee->masked_ic,
+            'ic_no' => $employee->ic_no,
             'old_ic_no' => $employee->old_ic_no,
             'ic_color' => $employee->ic_color?->value,
             'passport_no' => $canViewSensitive ? $employee->passport_no : (filled($employee->passport_no) ? '••••••••' : null),
@@ -847,13 +847,9 @@ trait InteractsWithStaffProfile
                                 return '-';
                             }
 
-                            if (EmploymentResource::canViewUnmaskedSensitiveData()) {
-                                return filled($record->employee->ic_no)
-                                    ? MalaysianIcParser::normalize($record->employee->ic_no)
-                                    : '-';
-                            }
-
-                            return str_replace('-', '', $record->employee->masked_ic);
+                            return filled($record->employee->ic_no)
+                                ? MalaysianIcParser::normalize($record->employee->ic_no)
+                                : '-';
                         })
                         ->helperText(__('hrppn.resources.employment.login_account.login_ic_helper'))
                         ->copyable(fn (?Employment $record): bool => filled($record?->employee->ic_no)),

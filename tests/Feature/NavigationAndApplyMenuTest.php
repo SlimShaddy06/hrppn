@@ -11,6 +11,7 @@ use App\Filament\Pages\MyProfile;
 use App\Filament\Pages\MyRecord;
 use App\Filament\Pages\MyTp1;
 use App\Filament\Pages\OnlineUsers;
+use App\Filament\Pages\StatutoryReports;
 use App\Filament\Resources\Activities\ActivityResource;
 use App\Filament\Resources\AttendanceLogs\AttendanceLogResource;
 use App\Filament\Resources\Claims\ClaimResource;
@@ -145,6 +146,8 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(OnlineUsers::shouldRegisterNavigation())->toBeFalse();
     expect(ProfileUpdateRequestResource::shouldRegisterNavigation())->toBeFalse();
     expect(ProfileUpdateRequestResource::canViewAny())->toBeTrue();
+    expect(Tp1DeclarationResource::shouldRegisterNavigation())->toBeFalse();
+    expect(StatutoryReports::shouldRegisterNavigation())->toBeFalse();
 
     $adminNavUrls = collect(Filament::getNavigation())
         ->flatMap(fn ($group) => $group->getItems())
@@ -154,6 +157,8 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
         ->all();
 
     expect($adminNavUrls)->not->toContain(ProfileUpdateRequestResource::getUrl('index'));
+    expect($adminNavUrls)->not->toContain(Tp1DeclarationResource::getUrl('index'));
+    expect($adminNavUrls)->not->toContain(StatutoryReports::getUrl());
 
     $adminNavGroups = collect(Filament::getNavigation())
         ->mapWithKeys(fn ($g): array => [(string) $g->getLabel() => collect($g->getItems())]);

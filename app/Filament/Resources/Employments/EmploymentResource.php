@@ -645,10 +645,8 @@ class EmploymentResource extends Resource
                     ->sortable(),
 
                 TextColumn::make('ic_display')
-                    ->label(__('hrppn.resources.employment.fields.masked_ic'))
-                    ->state(fn (Employment $record): string => self::canViewUnmaskedSensitiveData()
-                        ? ($record->employee->ic_no ?? '-')
-                        : $record->employee->masked_ic),
+                    ->label(__('hrppn.resources.employment.fields.ic_no'))
+                    ->state(fn (Employment $record): string => $record->employee->ic_no ?? '-'),
 
                 TextColumn::make('department.localized_name')
                     ->label(__('hrppn.resources.employment.fields.department'))

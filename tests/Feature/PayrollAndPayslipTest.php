@@ -266,11 +266,20 @@ it('allows standard staff to view and print only their own approved or locked pa
         ->assertCanSeeTableRecords([$ownPublishedItem])
         ->assertCanNotSeeTableRecords([$ownUnpublishedItem, $otherUnpublishedItem]);
 
-    // Can print own approved/locked payslip
-    $this->actingAs($staffUser)
+    // Can print own approved/locked payslip (with full IC unmasked and new layout)
+    $printResponse = $this->actingAs($staffUser)
         ->get(route('payroll.payslip.print', $ownPublishedItem))
         ->assertOk()
-        ->assertSee($ownEmployee->full_name);
+        ->assertSee($ownEmployee->full_name)
+        ->assertSee('PENYATA GAJI / PAYSLIP')
+        ->assertSee('Jadual KWSP')
+        ->assertSee('RINGKASAN CARUMAN MAJIKAN & REKOD CUTI')
+        ->assertSee('GAJI BERSIH DIBAYAR (NET PAY)');
+
+    if ($ownEmployee->ic_no !== null) {
+        $printResponse->assertSee($ownEmployee->ic_no)
+            ->assertDontSee($ownEmployee->masked_ic);
+    }
 
     // Cannot print own unapproved (Computed) payslip or colleague's payslip
     $this->actingAs($staffUser)

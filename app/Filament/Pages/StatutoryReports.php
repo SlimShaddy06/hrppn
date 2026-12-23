@@ -27,6 +27,8 @@ class StatutoryReports extends Page
 
     protected static ?int $navigationSort = 25;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     public ?int $selectedRunId = null;
 
     public int $selectedYear = 2026;

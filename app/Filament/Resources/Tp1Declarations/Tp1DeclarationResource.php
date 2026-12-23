@@ -31,6 +31,8 @@ class Tp1DeclarationResource extends Resource
 
     protected static ?int $navigationSort = 24;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getModelLabel(): string
     {
         return __('hrppn.resources.tp1.label');
