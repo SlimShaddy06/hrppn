@@ -6,12 +6,15 @@ use App\Enums\EmploymentStatus;
 use App\Enums\Gender;
 use App\Enums\LeaveStatus;
 use App\Enums\PayrollStatus;
+use App\Filament\Resources\LeaveApplications\Pages\CreateLeaveApplication;
+use App\Filament\Resources\LeaveApplications\Pages\ListLeaveApplications;
 use App\Filament\Resources\LeaveEntitlements\LeaveEntitlementResource;
 use App\Filament\Resources\LeaveEntitlements\Pages\ListLeaveEntitlements;
 use App\Filament\Resources\MyLeaves\MyLeaveResource;
 use App\Filament\Resources\MyLeaves\Pages\CreateMyLeave;
 use App\Filament\Resources\MyLeaves\Pages\ListMyLeaves;
 use App\Models\Branch;
+use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Employment;
 use App\Models\EmploymentType;
@@ -649,4 +652,219 @@ it('shows only annual leave and remaining balance when applying, unless admin as
         ->assertSee('Cuti Gantian')
         ->assertSee('Baki: 2.0 hari')
         ->assertDontSee('Cuti Kecemasan');
+});
+
+it('lets Super Admin, Admin PPN, and Admin PPK review balances, approve, reject, cancel, and filter leave applications safely without 500 errors', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($ppn);
+
+    $deptIt = Department::query()->firstOrCreate(
+        ['branch_id' => $ppn->getKey(), 'code' => 'LV-IT'],
+        ['name_ms' => 'Bahagian IT Cuti', 'name_en' => 'IT Leave Dept', 'is_active' => true],
+    );
+
+    /** @var LeaveType $annual */
+    $annual = LeaveType::query()->where('code', 'AL')->firstOrFail();
+
+    $empOne = Employee::query()->create(['full_name' => 'Ahmad Cuti PPN', 'ic_no' => '910101-11-5011']);
+    $employmentOne = Employment::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employee_id' => $empOne->getKey(),
+        'department_id' => $deptIt->getKey(),
+        'staff_no' => 'PPN-LA-01',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 300000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $empTwo = Employee::query()->create(['full_name' => 'Farah Cuti PPN', 'ic_no' => '920202-11-5022']);
+    $employmentTwo = Employment::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employee_id' => $empTwo->getKey(),
+        'department_id' => $deptIt->getKey(),
+        'staff_no' => 'PPN-LA-02',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 300000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    // Pick guaranteed Sunday/Monday working dates in 2027
+    $sundayOne = CarbonImmutable::createFromDate(2027, 7, 1)->next(CarbonImmutable::SUNDAY);
+    $sundayTwo = $sundayOne->addWeek();
+    $sundayThree = $sundayTwo->addWeek();
+
+    $service = app(LeaveApplicationService::class);
+    $appPendingApprove = $service->submit(
+        employment: $employmentOne,
+        leaveTypeId: $annual->getKey(),
+        startDate: $sundayOne,
+        endDate: $sundayOne,
+        reason: 'Cuti urusan keluarga PPN',
+    );
+    $appPendingReject = $service->submit(
+        employment: $employmentTwo,
+        leaveTypeId: $annual->getKey(),
+        startDate: $sundayTwo,
+        endDate: $sundayTwo,
+        reason: 'Cuti kecemasan peribadi',
+    );
+
+    // 1. Super Admin loads /admin/PPN/leave-applications:
+    // Sees balance summary, details modal with all balances, and approve/reject ONLY on Pending records
+    $this->actingAs($superAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    $this->get("/admin/{$ppn->code}/leave-applications")
+        ->assertOk()
+        ->assertSee('Ahmad Cuti PPN')
+        ->assertSee('15.0 / 16.0')
+        ->assertSee('Bahagian IT Cuti');
+
+    $detailsLivewire = Livewire::test(ListLeaveApplications::class)
+        ->assertTableActionVisible('approve', $appPendingApprove)
+        ->assertTableActionVisible('reject', $appPendingApprove)
+        ->assertTableActionVisible('cancel', $appPendingApprove)
+        ->mountTableAction('details', $appPendingApprove);
+
+    $detailsHtml = $detailsLivewire->instance()->getMountedAction()?->getModalContent()?->render() ?? '';
+    expect($detailsHtml)
+        ->toContain('Ahmad Cuti PPN')
+        ->toContain('Cuti urusan keluarga PPN')
+        ->toContain('15.0');
+
+    // Approve as Super Admin -> transitions to Approved, hides approve/reject even under Gate::before!
+    Livewire::test(ListLeaveApplications::class)
+        ->callTableAction('approve', $appPendingApprove, data: [
+            'decision_notes' => 'Diluluskan oleh Super Admin',
+        ])
+        ->assertHasNoTableActionErrors()
+        ->assertTableActionHidden('approve', $appPendingApprove->fresh())
+        ->assertTableActionHidden('reject', $appPendingApprove->fresh())
+        ->assertTableActionVisible('cancel', $appPendingApprove->fresh());
+
+    $appPendingApprove->refresh();
+    expect($appPendingApprove->status)->toBe(LeaveStatus::Approved);
+    expect($appPendingApprove->decision_notes)->toBe('Diluluskan oleh Super Admin');
+
+    // 2. Admin PPN filters by department/tabs, rejects $appPendingReject, and cancels $appPendingApprove restoring balance
+    $this->actingAs($hrPpn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    Livewire::test(ListLeaveApplications::class)
+        ->set('activeTab', 'pending')
+        ->assertCanSeeTableRecords([$appPendingReject])
+        ->assertCanNotSeeTableRecords([$appPendingApprove])
+        ->filterTable('department_id', (string) $deptIt->getKey())
+        ->assertCanSeeTableRecords([$appPendingReject])
+        ->callTableAction('reject', $appPendingReject, data: [
+            'decision_notes' => 'Tarikh bertindih operasi',
+        ])
+        ->assertHasNoTableActionErrors();
+
+    expect($appPendingReject->fresh()?->status)->toBe(LeaveStatus::Rejected);
+
+    Livewire::test(ListLeaveApplications::class)
+        ->set('activeTab', 'approved')
+        ->assertCanSeeTableRecords([$appPendingApprove])
+        ->callTableAction('cancel', $appPendingApprove, data: [
+            'decision_notes' => 'Dibatalkan atas permintaan staf',
+        ])
+        ->assertHasNoTableActionErrors();
+
+    expect($appPendingApprove->fresh()?->status)->toBe(LeaveStatus::Cancelled);
+
+    /** @var LeaveEntitlement $entOne */
+    $entOne = LeaveEntitlement::query()
+        ->where('employment_id', $employmentOne->getKey())
+        ->where('leave_type_id', $annual->getKey())
+        ->where('year', 2027)
+        ->firstOrFail();
+
+    expect($entOne->used_days)->toBe(0.0);
+    expect($entOne->available_days)->toBe(16.0);
+
+    // 3. CreateLeaveApplication form shows balance preview & creates record cleanly for Admin PPN
+    Livewire::test(CreateLeaveApplication::class)
+        ->fillForm([
+            'employment_id' => $employmentOne->getKey(),
+            'leave_type_id' => $annual->getKey(),
+            'start_date' => $sundayThree->toDateString(),
+            'end_date' => $sundayThree->toDateString(),
+            'is_half_day' => false,
+            'reason' => 'Cuti melalui borang admin',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $createdLeave = LeaveApplication::query()
+        ->where('employment_id', $employmentOne->getKey())
+        ->whereDate('start_date', $sundayThree->toDateString())
+        ->first();
+
+    expect($createdLeave)->not->toBeNull();
+    expect($createdLeave?->status)->toBe(LeaveStatus::Pending);
+
+    // Bulk approve selected works cleanly on pending records
+    Livewire::test(ListLeaveApplications::class)
+        ->callTableBulkAction('approve_selected', [$createdLeave])
+        ->assertHasNoTableBulkActionErrors();
+
+    expect($createdLeave->fresh()?->status)->toBe(LeaveStatus::Approved);
+
+    // 4. Admin PPK (Besut) can also approve PPK Besut leave applications without error
+    app(BranchContext::class)->setBranch($besut);
+    Filament::setTenant($besut);
+
+    $besutEmp = Employee::query()->create(['full_name' => 'Staf Cuti Besut', 'ic_no' => '930303-11-5033']);
+    $besutEmployment = Employment::query()->create([
+        'branch_id' => $besut->getKey(),
+        'employee_id' => $besutEmp->getKey(),
+        'staff_no' => 'BST-LA-01',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 300000,
+        'status' => EmploymentStatus::Active,
+    ]);
+    /** @var LeaveType $besutAl */
+    $besutAl = LeaveType::query()
+        ->withoutGlobalScope('branch')
+        ->where('branch_id', $besut->getKey())
+        ->where('code', 'AL')
+        ->firstOrFail();
+
+    $besutLeave = $service->submit(
+        employment: $besutEmployment,
+        leaveTypeId: $besutAl->getKey(),
+        startDate: CarbonImmutable::createFromDate(2027, 8, 1)->next(CarbonImmutable::SUNDAY),
+        endDate: CarbonImmutable::createFromDate(2027, 8, 1)->next(CarbonImmutable::SUNDAY),
+        reason: 'Cuti PPK Besut',
+    );
+
+    $this->actingAs($besutAdmin);
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    Livewire::test(ListLeaveApplications::class)
+        ->callTableAction('approve', $besutLeave, data: ['decision_notes' => 'Diluluskan Admin PPK'])
+        ->assertHasNoTableActionErrors();
+
+    expect($besutLeave->fresh()?->status)->toBe(LeaveStatus::Approved);
 });

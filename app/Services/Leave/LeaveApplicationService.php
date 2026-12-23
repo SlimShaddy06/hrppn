@@ -253,9 +253,9 @@ class LeaveApplicationService
         });
     }
 
-    public function cancel(LeaveApplication $application, User $actor): LeaveApplication
+    public function cancel(LeaveApplication $application, User $actor, ?string $notes = null): LeaveApplication
     {
-        return DB::transaction(function () use ($application, $actor): LeaveApplication {
+        return DB::transaction(function () use ($application, $actor, $notes): LeaveApplication {
             /** @var LeaveApplication $locked */
             $locked = LeaveApplication::query()
                 ->withoutGlobalScope('branch')
@@ -284,10 +284,18 @@ class LeaveApplicationService
                 $entitlement->save();
             }
 
-            $locked->update([
+            $payload = [
                 'status' => LeaveStatus::Cancelled,
                 'updated_by' => $actor->getKey(),
-            ]);
+            ];
+
+            if ($notes !== null && trim($notes) !== '') {
+                $payload['decision_notes'] = trim($notes);
+                $payload['reviewed_by'] = $actor->getKey();
+                $payload['reviewed_at'] = now();
+            }
+
+            $locked->update($payload);
 
             return $locked->refresh();
         });
