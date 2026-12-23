@@ -250,6 +250,68 @@ class LeaveApplicationResource extends Resource
                     ->label(__('hrppn.resources.leave_application.fields.employee'))
                     ->size(TextSize::ExtraSmall)
                     ->weight('semibold')
+                    ->color('primary')
+                    ->tooltip(__('hrppn.resources.leave_application.history_modal.tooltip'))
+                    ->action(
+                        Action::make('staff_leave_history')
+                            ->modalHeading(fn (LeaveApplication $record): string => __('hrppn.resources.leave_application.history_modal.heading', [
+                                'name' => $record->employee->full_name,
+                                'staff_no' => $record->employment->staff_no,
+                            ]))
+                            ->modalWidth(Width::FiveExtraLarge)
+                            ->modalSubmitAction(false)
+                            ->modalCancelActionLabel(__('hrppn.resources.claim.actions.close'))
+                            ->modalContent(function (LeaveApplication $record): View {
+                                $record->loadMissing([
+                                    'employment:id,branch_id,employee_id,department_id,staff_no',
+                                    'employment.employee:id,full_name',
+                                    'employment.department:id,name_ms,name_en',
+                                ]);
+
+                                $allEntitlements = LeaveEntitlement::query()
+                                    ->withoutGlobalScope('branch')
+                                    ->with('leaveType:id,code,name_ms,name_en,is_paid')
+                                    ->where('employment_id', $record->employment_id)
+                                    ->orderByDesc('year')
+                                    ->orderBy('leave_type_id')
+                                    ->get();
+
+                                $allApplications = LeaveApplication::query()
+                                    ->withoutGlobalScope('branch')
+                                    ->with([
+                                        'leaveType:id,code,name_ms,name_en,is_paid',
+                                        'reviewer:id,name',
+                                    ])
+                                    ->where('employment_id', $record->employment_id)
+                                    ->orderByDesc('start_date')
+                                    ->orderByDesc('id')
+                                    ->get();
+
+                                $entitlementsByYear = $allEntitlements->groupBy('year');
+                                $applicationsByYear = $allApplications->groupBy(fn (LeaveApplication $app): int => $app->start_date->year);
+
+                                $years = collect([
+                                    $record->start_date->year,
+                                    (int) now()->year,
+                                    ...$entitlementsByYear->keys()->all(),
+                                    ...$applicationsByYear->keys()->all(),
+                                ])
+                                    ->map(static fn (mixed $year): int => (int) $year)
+                                    ->unique()
+                                    ->sortDesc()
+                                    ->values()
+                                    ->all();
+
+                                return view('filament.leave-applications.partials.staff-history-modal', [
+                                    'employment' => $record->employment,
+                                    'years' => $years,
+                                    'defaultYear' => $record->start_date->year,
+                                    'entitlementsByYear' => $entitlementsByYear,
+                                    'applicationsByYear' => $applicationsByYear,
+                                    'allApplications' => $allApplications,
+                                ]);
+                            }),
+                    )
                     ->description(function (LeaveApplication $record): string {
                         $department = $record->employment->department?->localized_name;
 

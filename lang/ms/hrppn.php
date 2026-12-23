@@ -1190,6 +1190,18 @@ return [
                 'no_balances' => 'Tiada rekod kelayakan cuti bagi tahun ini.',
                 'decision_info' => 'Keputusan & Catatan',
             ],
+            'history_modal' => [
+                'tooltip' => 'Klik nama staf untuk lihat sejarah cuti mengikut tahun',
+                'heading' => 'Sejarah Cuti Staf — :name (:staff_no)',
+                'year_label' => 'Pilih Tahun:',
+                'all_years' => 'Semua Tahun',
+                'balances_title' => 'Kelayakan & Baki Cuti (:year)',
+                'applications_title' => 'Rekod Permohonan Cuti (:year)',
+                'all_applications_title' => 'Semua Rekod Permohonan Cuti',
+                'no_applications' => 'Tiada rekod permohonan cuti untuk tahun ini.',
+                'year_col' => 'Tahun',
+                'approved_days_summary' => 'Diluluskan: :days hari',
+            ],
         ],
         'my_leave' => [
             'label' => 'Cuti Saya',

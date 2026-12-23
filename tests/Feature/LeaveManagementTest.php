@@ -828,6 +828,27 @@ it('lets Super Admin, Admin PPN, and Admin PPK review balances, approve, reject,
 
     expect($createdLeave->fresh()?->status)->toBe(LeaveStatus::Approved);
 
+    // 3b. Clicking staff name opens multi-year leave history modal (e.g. 2027 and 2028)
+    $sunday2028 = CarbonImmutable::createFromDate(2028, 3, 5)->next(CarbonImmutable::SUNDAY);
+    $leave2028 = $service->submit(
+        employment: $employmentOne,
+        leaveTypeId: $annual->getKey(),
+        startDate: $sunday2028,
+        endDate: $sunday2028,
+        reason: 'Cuti tahun hadapan 2028',
+    );
+
+    $historyLivewire = Livewire::test(ListLeaveApplications::class)
+        ->call('mountAction', 'staff_leave_history', [], ['table' => true, 'recordKey' => (string) $leave2028->getKey()]);
+
+    $staffHistoryHtml = $historyLivewire->instance()->getMountedAction()?->getModalContent()?->render() ?? '';
+    expect($staffHistoryHtml)
+        ->toContain('Ahmad Cuti PPN')
+        ->toContain('2027')
+        ->toContain('2028')
+        ->toContain('Cuti melalui borang admin')
+        ->toContain('Cuti tahun hadapan 2028');
+
     // 4. Admin PPK (Besut) can also approve PPK Besut leave applications without error
     app(BranchContext::class)->setBranch($besut);
     Filament::setTenant($besut);

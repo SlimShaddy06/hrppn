@@ -1190,6 +1190,18 @@ return [
                 'no_balances' => 'No leave entitlement records for this year.',
                 'decision_info' => 'Decision & Notes',
             ],
+            'history_modal' => [
+                'tooltip' => 'Click staff name to view leave history by year',
+                'heading' => 'Staff Leave History — :name (:staff_no)',
+                'year_label' => 'Select Year:',
+                'all_years' => 'All Years',
+                'balances_title' => 'Entitlements & Balances (:year)',
+                'applications_title' => 'Leave Applications (:year)',
+                'all_applications_title' => 'All Leave Applications',
+                'no_applications' => 'No leave application records for this year.',
+                'year_col' => 'Year',
+                'approved_days_summary' => 'Approved: :days days',
+            ],
         ],
         'my_leave' => [
             'label' => 'My Leave',
