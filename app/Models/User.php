@@ -62,6 +62,11 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     protected ?array $cachedBranchRoleNames = null;
 
     /**
+     * @var array<int, bool>|null
+     */
+    protected ?array $cachedBranchMembershipMap = null;
+
+    /**
      * @var list<string>
      */
     protected $fillable = [
@@ -264,9 +269,28 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     {
         if ($relation === 'roles') {
             $this->cachedBranchRoleNames = null;
+            $this->cachedBranchMembershipMap = null;
         }
 
         return parent::unsetRelation($relation);
+    }
+
+    /**
+     * Clear Spatie team-scoped relations when switching active branch team_id
+     * without discarding the user's cross-branch role lookup cache.
+     */
+    public function clearTeamScopedPermissionRelations(): static
+    {
+        unset($this->relations['roles'], $this->relations['permissions']);
+
+        return $this;
+    }
+
+    public function hasDirectRoleInBranch(int $branchId): bool
+    {
+        $this->loadBranchRoleCache();
+
+        return $this->cachedBranchMembershipMap[$branchId] ?? false;
     }
 
     /**
@@ -276,21 +300,40 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
      */
     public function hasAnyBranchRole(array $roleNames): bool
     {
-        if ($this->cachedBranchRoleNames === null) {
-            $tableNames = config('permission.table_names');
+        $this->loadBranchRoleCache();
 
-            /** @var list<string> $names */
-            $names = DB::table($tableNames['model_has_roles'])
-                ->join($tableNames['roles'], $tableNames['roles'].'.id', '=', $tableNames['model_has_roles'].'.role_id')
-                ->where($tableNames['model_has_roles'].'.model_type', $this->getMorphClass())
-                ->where($tableNames['model_has_roles'].'.model_id', $this->getKey())
-                ->distinct()
-                ->pluck($tableNames['roles'].'.name')
-                ->all();
+        return array_intersect($this->cachedBranchRoleNames ?? [], $roleNames) !== [];
+    }
 
-            $this->cachedBranchRoleNames = $names;
+    protected function loadBranchRoleCache(): void
+    {
+        if ($this->cachedBranchRoleNames !== null && $this->cachedBranchMembershipMap !== null) {
+            return;
         }
 
-        return array_intersect($this->cachedBranchRoleNames, $roleNames) !== [];
+        $tableNames = config('permission.table_names');
+        $teamKey = config('permission.column_names.team_foreign_key', 'branch_id');
+
+        $rows = DB::table($tableNames['model_has_roles'])
+            ->join($tableNames['roles'], $tableNames['roles'].'.id', '=', $tableNames['model_has_roles'].'.role_id')
+            ->where($tableNames['model_has_roles'].'.model_type', $this->getMorphClass())
+            ->where($tableNames['model_has_roles'].'.model_id', $this->getKey())
+            ->get([
+                $tableNames['roles'].'.name as role_name',
+                $tableNames['model_has_roles'].'.'.$teamKey.' as branch_id',
+            ]);
+
+        $names = [];
+        $branches = [];
+
+        foreach ($rows as $row) {
+            $names[(string) $row->role_name] = true;
+            if ($row->branch_id !== null) {
+                $branches[(int) $row->branch_id] = true;
+            }
+        }
+
+        $this->cachedBranchRoleNames = array_keys($names);
+        $this->cachedBranchMembershipMap = $branches;
     }
 }

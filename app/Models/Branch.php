@@ -115,21 +115,29 @@ class Branch extends Model implements HasAvatar, HasCurrentTenantLabel, HasName
         });
     }
 
-    public function ensureLogoExistsOnDisk(): void
+    public function ensureLogoExistsOnDisk(): bool
     {
-        if (blank($this->logo_path) || blank($this->logo_data)) {
-            return;
+        if (blank($this->logo_path)) {
+            return false;
         }
 
         $disk = Storage::disk('public');
-        if ($disk->exists((string) $this->logo_path)) {
-            return;
+        $logoPath = (string) $this->logo_path;
+
+        if ($disk->exists($logoPath)) {
+            return true;
+        }
+
+        if (blank($this->logo_data)) {
+            return false;
         }
 
         $bytes = base64_decode((string) $this->logo_data, true);
         if (is_string($bytes) && $bytes !== '') {
-            $disk->put((string) $this->logo_path, $bytes, 'public');
+            return $disk->put($logoPath, $bytes, 'public');
         }
+
+        return false;
     }
 
     public function getActivitylogOptions(): LogOptions
@@ -153,11 +161,8 @@ class Branch extends Model implements HasAvatar, HasCurrentTenantLabel, HasName
     public function getFilamentAvatarUrl(): ?string
     {
         if (filled($this->logo_path)) {
-            $this->ensureLogoExistsOnDisk();
-
-            $disk = Storage::disk('public');
-            if ($disk->exists((string) $this->logo_path)) {
-                return $disk->url((string) $this->logo_path);
+            if ($this->ensureLogoExistsOnDisk()) {
+                return Storage::disk('public')->url((string) $this->logo_path);
             }
 
             if (filled($this->logo_data)) {

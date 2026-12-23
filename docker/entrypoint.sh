@@ -36,7 +36,9 @@ fi
 APP_LISTEN_PORT="${PORT:-8080}"
 sed -i "s/listen [0-9]* default_server;/listen ${APP_LISTEN_PORT} default_server;/g" /etc/nginx/http.d/default.conf
 
-php artisan storage:link --force >/dev/null 2>&1 || true
+if [ ! -L public/storage ]; then
+    php artisan storage:link --force >/dev/null 2>&1 || true
+fi
 
 if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
     php artisan migrate --force --no-interaction
@@ -47,8 +49,8 @@ if [ "${AUTO_SEED_EMPTY:-true}" = "true" ]; then
         require "vendor/autoload.php";
         $app = require "bootstrap/app.php";
         $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-        $missing = \App\Models\Employee::query()->count() === 0
-            || \App\Models\LetterTemplate::query()->count() === 0;
+        $missing = ! \App\Models\Employee::query()->exists()
+            || ! \App\Models\LetterTemplate::query()->exists();
         echo $missing ? "1" : "0";
     ' 2>/dev/null || echo "0")
 
@@ -59,7 +61,10 @@ if [ "${AUTO_SEED_EMPTY:-true}" = "true" ]; then
 fi
 
 php artisan config:cache --no-interaction
-php artisan route:cache --no-interaction
+
+if [ ! -f bootstrap/cache/routes-v7.php ]; then
+    php artisan route:cache --no-interaction
+fi
 
 chown -R www-data:www-data storage bootstrap/cache
 

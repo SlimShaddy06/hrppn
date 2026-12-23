@@ -47,6 +47,7 @@ COPY --from=composer_deps /app/vendor /var/www/html/vendor
 COPY --from=frontend_build /app/public/build /var/www/html/public/build
 
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/99-hrppn.ini
+COPY docker/php/zz-hrppn-fpm.conf /usr/local/etc/php-fpm.d/zz-hrppn.conf
 COPY docker/nginx/default.conf /etc/nginx/http.d/default.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
@@ -58,6 +59,8 @@ RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
     && php artisan filament:assets \
     && php artisan filament:cache-components \
     && php artisan icons:cache \
+    && php artisan route:cache \
+    && php artisan event:cache \
     && chown -R www-data:www-data storage bootstrap/cache public
 
 ENV TZ=Asia/Kuala_Lumpur

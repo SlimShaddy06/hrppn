@@ -281,9 +281,16 @@ class Dashboard extends BaseDashboard
             $employmentBaseQuery->withoutGlobalScope('branch');
         }
 
-        $totalEmployments = (clone $employmentBaseQuery)->count();
-        $activeStaffCount = (clone $employmentBaseQuery)->where('status', EmploymentStatus::Active->value)->count();
-        $unpaidLeaveCount = (clone $employmentBaseQuery)->where('status', EmploymentStatus::UnpaidLeave->value)->count();
+        $employmentStats = (clone $employmentBaseQuery)
+            ->selectRaw('COUNT(*) as total_count')
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as active_count', [EmploymentStatus::Active->value])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as unpaid_leave_count', [EmploymentStatus::UnpaidLeave->value])
+            ->selectRaw('SUM(CASE WHEN status = ? AND position_id IS NOT NULL THEN 1 ELSE 0 END) as filled_headcount', [EmploymentStatus::Active->value])
+            ->first();
+
+        $totalEmployments = (int) ($employmentStats?->getAttribute('total_count') ?? 0);
+        $activeStaffCount = (int) ($employmentStats?->getAttribute('active_count') ?? 0);
+        $unpaidLeaveCount = (int) ($employmentStats?->getAttribute('unpaid_leave_count') ?? 0);
         $otherStatusCount = max(0, $totalEmployments - $activeStaffCount - $unpaidLeaveCount);
 
         $barData = $this->buildStaffBreakdownBars($isHqView);
@@ -295,10 +302,7 @@ class Dashboard extends BaseDashboard
             $positionQuery->withoutGlobalScope('branch');
         }
         $approvedHeadcount = (int) $positionQuery->sum('approved_headcount');
-        $filledHeadcount = (clone $employmentBaseQuery)
-            ->where('status', EmploymentStatus::Active->value)
-            ->whereNotNull('position_id')
-            ->count();
+        $filledHeadcount = (int) ($employmentStats?->getAttribute('filled_headcount') ?? 0);
 
         $headcountPct = $approvedHeadcount > 0
             ? (int) min(100, round(($filledHeadcount / $approvedHeadcount) * 100))
@@ -385,6 +389,7 @@ class Dashboard extends BaseDashboard
                 ->pluck('aggregate', 'branch_id');
 
             return Branch::query()
+                ->select(['id', 'type', 'code', 'name'])
                 ->where('is_active', true)
                 ->orderByRaw("CASE WHEN type = 'PPN' THEN 0 ELSE 1 END")
                 ->orderBy('code')
@@ -405,6 +410,7 @@ class Dashboard extends BaseDashboard
             ->pluck('aggregate', 'department_id');
 
         return Department::query()
+            ->select(['id', 'code', 'name_ms', 'name_en'])
             ->where('is_active', true)
             ->orderBy('code')
             ->get()
@@ -435,6 +441,7 @@ class Dashboard extends BaseDashboard
             ->pluck('aggregate', 'employment_type_id');
 
         return EmploymentType::query()
+            ->select(['id', 'name_ms', 'name_en'])
             ->where('is_active', true)
             ->orderBy('id')
             ->get()
@@ -451,7 +458,8 @@ class Dashboard extends BaseDashboard
     protected function buildRecentItems(bool $isHqView): array
     {
         $eventQuery = ServiceEvent::query()
-            ->with(['employee', 'employment'])
+            ->select(['id', 'employee_id', 'employment_id', 'event_date', 'title'])
+            ->with(['employee:id,full_name', 'employment:id,staff_no'])
             ->latest('event_date')
             ->latest('id')
             ->limit(5);
@@ -524,7 +532,8 @@ class Dashboard extends BaseDashboard
         }
 
         $calendarEvents = CalendarEvent::query()
-            ->with('branch')
+            ->select(['id', 'branch_id', 'title', 'event_date', 'end_date', 'color'])
+            ->with('branch:id,code')
             ->inDateRange($weekStart, $weekEnd)
             ->forBranch($isHqView ? null : $branchId)
             ->orderBy('event_date')
@@ -551,7 +560,8 @@ class Dashboard extends BaseDashboard
 
         if ($isAdminView) {
             $milestoneQuery = Employment::query()
-                ->with('employee')
+                ->select(['id', 'employee_id', 'staff_no', 'probation_ends_at', 'contract_ends_at', 'retirement_date'])
+                ->with('employee:id,full_name')
                 ->where('is_archived', false)
                 ->where(function ($q) use ($weekStart, $weekEnd): void {
                     $q->whereBetween('probation_ends_at', [$weekStart->toDateString(), $weekEnd->toDateString()])
@@ -587,7 +597,8 @@ class Dashboard extends BaseDashboard
             }
 
             $transferQuery = BranchTransfer::query()
-                ->with(['employee', 'toBranch'])
+                ->select(['id', 'employee_id', 'to_branch_id', 'effective_date'])
+                ->with(['employee:id,full_name', 'toBranch:id,code'])
                 ->whereBetween('effective_date', [$weekStart->toDateString(), $weekEnd->toDateString()]);
 
             if ($isHqView) {
@@ -627,7 +638,8 @@ class Dashboard extends BaseDashboard
         $alerts = [];
 
         $transferQuery = BranchTransfer::query()
-            ->with(['employee', 'toBranch'])
+            ->select(['id', 'employee_id', 'to_branch_id', 'effective_date', 'status'])
+            ->with(['employee:id,full_name', 'toBranch:id,code'])
             ->where('status', TransferStatus::Pending->value)
             ->latest('id')
             ->limit(4);
@@ -647,7 +659,8 @@ class Dashboard extends BaseDashboard
         }
 
         $leaveQuery = LeaveApplication::query()
-            ->with(['employee', 'leaveType'])
+            ->select(['id', 'employee_id', 'leave_type_id', 'days_count', 'start_date', 'status', 'applied_at'])
+            ->with(['employee:id,full_name', 'leaveType:id,name_ms,name_en'])
             ->where('status', LeaveStatus::Pending->value)
             ->latest('applied_at')
             ->limit(4);
@@ -667,7 +680,8 @@ class Dashboard extends BaseDashboard
         }
 
         $docQuery = EmployeeDocument::query()
-            ->with('employee')
+            ->select(['id', 'employee_id', 'title', 'expires_at'])
+            ->with('employee:id,full_name')
             ->whereNotNull('expires_at')
             ->where('expires_at', '<=', now()->addDays(30)->toDateString())
             ->orderBy('expires_at')
