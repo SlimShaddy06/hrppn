@@ -21,6 +21,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Support\Enums\TextSize;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -78,6 +79,9 @@ class AttendanceLogResource extends Resource
 
     public static function table(Table $table): Table
     {
+        $compactHeader = ['class' => 'px-2.5 py-2 text-xs'];
+        $compactCell = ['class' => 'px-2.5 py-2 text-xs align-top'];
+
         return $table
             ->defaultSort(fn (Builder $query): Builder => $query
                 ->orderByDesc('work_date')
@@ -87,25 +91,27 @@ class AttendanceLogResource extends Resource
                 TextColumn::make('work_date')
                     ->label(__('hrppn.resources.attendance_log.fields.work_date'))
                     ->date(config('hrppn.formatting.date', 'd/m/Y'))
+                    ->size(TextSize::ExtraSmall)
+                    ->extraHeaderAttributes($compactHeader)
+                    ->extraCellAttributes($compactCell)
                     ->sortable(query: fn (Builder $query, string $direction): Builder => $query
                         ->orderBy('work_date', $direction)
                         ->orderBy('clock_in_at', $direction)),
 
-                TextColumn::make('employment.staff_no')
-                    ->label(__('hrppn.resources.attendance_log.fields.staff_no'))
-                    ->searchable()
-                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(
-                        Employment::query()
-                            ->withoutGlobalScope('branch')
-                            ->select('staff_no')
-                            ->whereColumn('employments.id', 'attendance_logs.employment_id')
-                            ->limit(1),
-                        $direction,
-                    )),
-
                 TextColumn::make('employee.full_name')
                     ->label(__('hrppn.resources.attendance_log.fields.employee'))
-                    ->searchable()
+                    ->size(TextSize::ExtraSmall)
+                    ->weight('semibold')
+                    ->description(fn (AttendanceLog $record): string => $record->employment->staff_no)
+                    ->wrap()
+                    ->extraHeaderAttributes($compactHeader)
+                    ->extraCellAttributes($compactCell)
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->where(function (Builder $q) use ($search): void {
+                            $q->whereHas('employee', fn (Builder $empQ): Builder => $empQ->where('full_name', 'like', "%{$search}%"))
+                                ->orWhereHas('employment', fn (Builder $empQ): Builder => $empQ->where('staff_no', 'like', "%{$search}%"));
+                        });
+                    })
                     ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(
                         Employee::query()
                             ->withoutGlobalScope('branch')
@@ -117,7 +123,11 @@ class AttendanceLogResource extends Resource
 
                 TextColumn::make('employment.department.localized_name')
                     ->label(__('hrppn.resources.attendance_log.fields.department'))
+                    ->size(TextSize::ExtraSmall)
                     ->placeholder('-')
+                    ->wrap()
+                    ->extraHeaderAttributes($compactHeader)
+                    ->extraCellAttributes($compactCell)
                     ->sortable(query: function (Builder $query, string $direction): Builder {
                         $column = app()->getLocale() === 'en' ? 'departments.name_en' : 'departments.name_ms';
 
@@ -130,53 +140,76 @@ class AttendanceLogResource extends Resource
                                 ->limit(1),
                             $direction,
                         );
-                    })
-                    ->toggleable(),
+                    }),
 
-                TextColumn::make('clock_in_at')
-                    ->label(__('hrppn.resources.attendance_log.fields.clock_in'))
-                    ->dateTime('H:i')
-                    ->placeholder('-')
-                    ->sortable(),
+                static::timeAndLocationColumn(
+                    name: 'clock_in_at',
+                    labelKey: 'hrppn.resources.attendance_log.fields.clock_in_and_location',
+                    locationColumn: 'clock_in_location',
+                    direction: 'in',
+                    compactHeader: $compactHeader,
+                    compactCell: $compactCell,
+                ),
 
-                static::locationColumn('clock_in_location', 'hrppn.resources.attendance_log.fields.clock_in_location', 'in'),
-
-                TextColumn::make('clock_out_at')
-                    ->label(__('hrppn.resources.attendance_log.fields.clock_out'))
-                    ->dateTime('H:i')
-                    ->placeholder('-')
-                    ->sortable(),
-
-                static::locationColumn('clock_out_location', 'hrppn.resources.attendance_log.fields.clock_out_location', 'out'),
+                static::timeAndLocationColumn(
+                    name: 'clock_out_at',
+                    labelKey: 'hrppn.resources.attendance_log.fields.clock_out_and_location',
+                    locationColumn: 'clock_out_location',
+                    direction: 'out',
+                    compactHeader: $compactHeader,
+                    compactCell: $compactCell,
+                ),
 
                 TextColumn::make('late_minutes')
-                    ->label(__('hrppn.resources.attendance_log.fields.late_minutes'))
-                    ->numeric()
+                    ->label(__('hrppn.resources.attendance_log.fields.late_short'))
+                    ->size(TextSize::ExtraSmall)
+                    ->formatStateUsing(fn (int $state): string => $state > 0 ? "{$state}m" : '-')
                     ->alignCenter()
-                    ->sortable(),
-
-                TextColumn::make('early_leave_minutes')
-                    ->label(__('hrppn.resources.attendance_log.fields.early_leave_minutes'))
-                    ->numeric()
-                    ->alignCenter()
-                    ->sortable(),
-
-                IconColumn::make('is_within_geofence')
-                    ->label(__('hrppn.resources.attendance_log.fields.geofence'))
-                    ->boolean()
-                    ->sortable(),
-
-                TextColumn::make('source')
-                    ->label(__('hrppn.resources.attendance_log.fields.source'))
-                    ->badge()
-                    ->color('gray')
+                    ->extraHeaderAttributes($compactHeader)
+                    ->extraCellAttributes($compactCell)
                     ->sortable(),
 
                 TextColumn::make('status')
                     ->label(__('hrppn.resources.attendance_log.fields.status'))
                     ->badge()
+                    ->size(TextSize::ExtraSmall)
                     ->color(fn (AttendanceStatus $state): string => $state->getColor())
+                    ->description(function (AttendanceLog $record): ?string {
+                        $notes = [];
+                        if ($record->early_leave_minutes > 0) {
+                            $notes[] = __('hrppn.resources.attendance_log.fields.early_short', ['min' => $record->early_leave_minutes]);
+                        }
+                        if (! $record->is_within_geofence) {
+                            $notes[] = __('hrppn.resources.attendance_log.fields.outside_geofence');
+                        }
+
+                        return $notes !== [] ? implode(' • ', $notes) : null;
+                    })
+                    ->extraHeaderAttributes($compactHeader)
+                    ->extraCellAttributes($compactCell)
                     ->sortable(),
+
+                TextColumn::make('early_leave_minutes')
+                    ->label(__('hrppn.resources.attendance_log.fields.early_leave_minutes'))
+                    ->size(TextSize::ExtraSmall)
+                    ->numeric()
+                    ->alignCenter()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                IconColumn::make('is_within_geofence')
+                    ->label(__('hrppn.resources.attendance_log.fields.geofence'))
+                    ->boolean()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                TextColumn::make('source')
+                    ->label(__('hrppn.resources.attendance_log.fields.source'))
+                    ->size(TextSize::ExtraSmall)
+                    ->badge()
+                    ->color('gray')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 Filter::make('work_date')
@@ -238,6 +271,8 @@ class AttendanceLogResource extends Resource
             ])
             ->recordActions([
                 DeleteAction::make()
+                    ->iconButton()
+                    ->tooltip(__('filament-actions::delete.single.label'))
                     ->modalDescription(__('hrppn.resources.attendance_log.actions.delete_warning'))
                     ->schema(static::passwordConfirmationSchema()),
             ])
@@ -251,7 +286,7 @@ class AttendanceLogResource extends Resource
     /**
      * @return list<TextInput>
      */
-    protected static function passwordConfirmationSchema(): array
+    public static function passwordConfirmationSchema(): array
     {
         return [
             TextInput::make('current_password')
@@ -265,13 +300,27 @@ class AttendanceLogResource extends Resource
         ];
     }
 
-    protected static function locationColumn(string $name, string $labelKey, string $direction): TextColumn
-    {
+    /**
+     * @param  array<string, string>  $compactHeader
+     * @param  array<string, string>  $compactCell
+     */
+    protected static function timeAndLocationColumn(
+        string $name,
+        string $labelKey,
+        string $locationColumn,
+        string $direction,
+        array $compactHeader,
+        array $compactCell,
+    ): TextColumn {
         $isClockIn = $direction === 'in';
 
         return TextColumn::make($name)
             ->label(__($labelKey))
-            ->state(fn (AttendanceLog $record): ?string => app(ReverseGeocoderService::class)->resolveForLog($record, $direction))
+            ->dateTime('H:i')
+            ->size(TextSize::ExtraSmall)
+            ->weight('semibold')
+            ->placeholder('-')
+            ->description(fn (AttendanceLog $record): ?string => app(ReverseGeocoderService::class)->resolveForLog($record, $direction))
             ->tooltip(function (AttendanceLog $record) use ($isClockIn): ?string {
                 $lat = $isClockIn ? $record->clock_in_lat : $record->clock_out_lat;
                 $lng = $isClockIn ? $record->clock_in_lng : $record->clock_out_lng;
@@ -282,11 +331,11 @@ class AttendanceLogResource extends Resource
 
                 return number_format($lat, 5, '.', '').', '.number_format($lng, 5, '.', '');
             })
-            ->placeholder('-')
             ->wrap()
-            ->searchable()
-            ->sortable()
-            ->toggleable();
+            ->extraHeaderAttributes($compactHeader)
+            ->extraCellAttributes($compactCell)
+            ->searchable([$locationColumn])
+            ->sortable();
     }
 
     public static function getPages(): array

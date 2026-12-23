@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\AttendanceStatus;
 use App\Enums\ClaimStatus;
 use App\Enums\EmploymentStatus;
+use App\Enums\LeaveStatus;
 use App\Enums\PayrollStatus;
 use App\Enums\SystemRole;
 use App\Filament\Resources\AttendanceLogs\Pages\ListAttendanceLogs;
@@ -18,6 +19,8 @@ use App\Models\Employee;
 use App\Models\EmployeeDocument;
 use App\Models\Employment;
 use App\Models\EmploymentType;
+use App\Models\LeaveApplication;
+use App\Models\LeaveType;
 use App\Models\LetterTemplate;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
@@ -491,10 +494,17 @@ it('resolves and displays check-in and check-out location names on attendance lo
     session()->flush();
     app(BranchContext::class)->setBranch($ppn);
 
-    $this->actingAs($hrPpn)->get("/admin/{$ppn->code}/attendance-logs")
+    $this->actingAs($hrPpn)->get("/admin/{$ppn->code}/attendance-logs?date=2027-11-10")
         ->assertOk()
-        ->assertSee('Lokasi Masuk')
-        ->assertSee('Lokasi Keluar')
+        ->assertSee('Masuk & Lokasi')
+        ->assertSee('Keluar & Lokasi')
+        ->assertSee('Wisma Peladang, Jalan Sultan Mohamad, Gong Kapas, Kuala Terengganu')
+        ->assertSee('Batu Buruk, Kuala Terengganu, Terengganu');
+
+    $this->actingAs($hrPpn)->get("/admin/{$ppn->code}/attendance-logs?view=logs")
+        ->assertOk()
+        ->assertSee('Masuk & Lokasi')
+        ->assertSee('Keluar & Lokasi')
         ->assertSee('Wisma Peladang, Jalan Sultan Mohamad, Gong Kapas, Kuala Terengganu')
         ->assertSee('Batu Buruk, Kuala Terengganu, Terengganu');
 });
@@ -597,6 +607,7 @@ it('allows admin to filter attendance by date and department, sort columns, and 
 
     // 1. Date filter + Department filter + Sort by columns
     Livewire::test(ListAttendanceLogs::class)
+        ->set('activeView', 'logs')
         ->filterTable('work_date', [
             'date_from' => '2027-12-01',
             'date_until' => '2027-12-02',
@@ -617,6 +628,7 @@ it('allows admin to filter attendance by date and department, sort columns, and 
 
     // 2. Wrong password blocks delete
     Livewire::test(ListAttendanceLogs::class)
+        ->set('activeView', 'logs')
         ->callTableAction('delete', $logA1, data: [
             'current_password' => 'WrongPassword123!',
         ])
@@ -626,6 +638,7 @@ it('allows admin to filter attendance by date and department, sort columns, and 
 
     // 3. Correct admin password deletes record and logs deletion
     Livewire::test(ListAttendanceLogs::class)
+        ->set('activeView', 'logs')
         ->callTableAction('delete', $logA1, data: [
             'current_password' => 'Hrppn@2026!',
         ])
@@ -635,6 +648,7 @@ it('allows admin to filter attendance by date and department, sort columns, and 
 
     // 4. Bulk delete also requires valid admin password
     Livewire::test(ListAttendanceLogs::class)
+        ->set('activeView', 'logs')
         ->callTableBulkAction('delete', [$logB1, $logA2], data: [
             'current_password' => 'WrongPassword123!',
         ])
@@ -643,6 +657,7 @@ it('allows admin to filter attendance by date and department, sort columns, and 
     expect(AttendanceLog::query()->find($logB1->getKey()))->not->toBeNull();
 
     Livewire::test(ListAttendanceLogs::class)
+        ->set('activeView', 'logs')
         ->callTableBulkAction('delete', [$logB1, $logA2], data: [
             'current_password' => 'Hrppn@2026!',
         ])
@@ -650,4 +665,125 @@ it('allows admin to filter attendance by date and department, sort columns, and 
 
     expect(AttendanceLog::query()->find($logB1->getKey()))->toBeNull();
     expect(AttendanceLog::query()->find($logA2->getKey()))->toBeNull();
+});
+
+it('displays daily attendance by date including not-checked-in and on-leave staff with department and status filters', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+    /** @var EmploymentType $permanent */
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($ppn);
+
+    $deptIt = Department::query()->firstOrCreate(
+        ['branch_id' => $ppn->getKey(), 'code' => 'IT-DAILY'],
+        ['name_ms' => 'Unit IT Harian', 'name_en' => 'Daily IT Unit', 'is_active' => true],
+    );
+
+    $empCheckedIn = Employee::query()->create(['full_name' => 'Aiman Hadir', 'ic_no' => '910101-11-6001']);
+    $employmentCheckedIn = Employment::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employee_id' => $empCheckedIn->getKey(),
+        'department_id' => $deptIt->getKey(),
+        'staff_no' => 'PPN-DAY-01',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 300000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $empNotCheckedIn = Employee::query()->create(['full_name' => 'Zul Tak Check In', 'ic_no' => '910101-11-6002']);
+    Employment::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employee_id' => $empNotCheckedIn->getKey(),
+        'department_id' => $deptIt->getKey(),
+        'staff_no' => 'PPN-DAY-02',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 300000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $empOnLeave = Employee::query()->create(['full_name' => 'Siti Bercuti', 'ic_no' => '910101-11-6003']);
+    $employmentOnLeave = Employment::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employee_id' => $empOnLeave->getKey(),
+        'department_id' => $deptIt->getKey(),
+        'staff_no' => 'PPN-DAY-03',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 300000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $targetDate = '2027-12-08';
+
+    $checkedInLog = AttendanceLog::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employment_id' => $employmentCheckedIn->getKey(),
+        'employee_id' => $empCheckedIn->getKey(),
+        'work_date' => $targetDate,
+        'clock_in_at' => CarbonImmutable::parse("{$targetDate} 08:12:00", 'Asia/Kuala_Lumpur'),
+        'clock_in_location' => 'Wisma Peladang PPN',
+        'is_within_geofence' => true,
+        'source' => 'web',
+        'status' => AttendanceStatus::Late,
+        'late_minutes' => 12,
+        'early_leave_minutes' => 0,
+    ]);
+
+    /** @var LeaveType $annual */
+    $annual = LeaveType::query()->where('branch_id', $ppn->getKey())->where('code', 'AL')->firstOrFail();
+
+    LeaveApplication::query()->create([
+        'branch_id' => $ppn->getKey(),
+        'employment_id' => $employmentOnLeave->getKey(),
+        'employee_id' => $empOnLeave->getKey(),
+        'leave_type_id' => $annual->getKey(),
+        'start_date' => $targetDate,
+        'end_date' => $targetDate,
+        'days_count' => 1.0,
+        'reason' => 'Cuti rehat',
+        'status' => LeaveStatus::Approved,
+        'applied_at' => now(),
+    ]);
+
+    $this->actingAs($hrPpn);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    Livewire::test(ListAttendanceLogs::class)
+        ->set('selectedDate', $targetDate)
+        ->set('selectedDepartment', (string) $deptIt->getKey())
+        ->assertSee('Aiman Hadir')
+        ->assertSee('Wisma Peladang PPN')
+        ->assertSee('Zul Tak Check In')
+        ->assertSee('Tidak Check In')
+        ->assertSee('Siti Bercuti')
+        ->assertSee('Cuti Tahunan')
+        ->call('filterByStatus', 'not_checked_in')
+        ->assertSee('Zul Tak Check In')
+        ->assertDontSee('Aiman Hadir')
+        ->assertDontSee('Siti Bercuti')
+        ->call('filterByStatus', 'on_leave')
+        ->assertSee('Siti Bercuti')
+        ->assertDontSee('Zul Tak Check In')
+        ->call('filterByStatus', '')
+        ->call('sortDailyBy', 'clock_in')
+        ->assertSee('Aiman Hadir')
+        ->callAction('deleteDailyLog', data: ['current_password' => 'WrongPassword'], arguments: ['logId' => $checkedInLog->getKey()])
+        ->assertHasActionErrors(['current_password']);
+
+    expect(AttendanceLog::query()->find($checkedInLog->getKey()))->not->toBeNull();
+
+    Livewire::test(ListAttendanceLogs::class)
+        ->set('selectedDate', $targetDate)
+        ->callAction('deleteDailyLog', data: ['current_password' => 'Hrppn@2026!'], arguments: ['logId' => $checkedInLog->getKey()])
+        ->assertHasNoActionErrors();
+
+    expect(AttendanceLog::query()->find($checkedInLog->getKey()))->toBeNull();
 });

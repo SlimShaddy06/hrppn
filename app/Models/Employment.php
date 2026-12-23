@@ -47,6 +47,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property array<string, mixed>|null $offboarding_checklist
  * @property-read string $formatted_basic_salary
  * @property-read Employee $employee
+ * @property-read Department|null $department
  */
 class Employment extends Model
 {
