@@ -86,7 +86,11 @@ class ViewEmployment extends ViewRecord
                 ->openUrlInNewTab(),
 
             EditAction::make()
-                ->visible(fn (): bool => $this->record instanceof Employment && ! $this->record->is_archived),
+                ->visible(fn (): bool => $this->record instanceof Employment && ! $this->record->is_archived)
+                ->url(fn (): string => EmploymentResource::getUrl('edit', [
+                    'record' => $this->record,
+                    'section' => $this->activeSection,
+                ])),
         ];
     }
 

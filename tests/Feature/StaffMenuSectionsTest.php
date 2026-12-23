@@ -237,3 +237,42 @@ it('allows HR to manage training, equipment, and disciplinary records on employm
 
     expect(EmployeeDisciplinaryRecord::query()->where('employment_id', $employment->getKey())->count())->toBe(0);
 });
+
+it('preserves active section tab when clicking edit from ViewEmployment and cancelling from EditEmployment', function (): void {
+    /** @var Branch $ppn */
+    $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
+    /** @var User $hrPpn */
+    $hrPpn = User::query()->where('email', 'hrppn@ppn.test')->firstOrFail();
+
+    /** @var Employment $employment */
+    $employment = Employment::query()
+        ->withoutGlobalScope('branch')
+        ->where('branch_id', $ppn->getKey())
+        ->where('is_archived', false)
+        ->firstOrFail();
+
+    $this->actingAs($hrPpn);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($ppn);
+    app(BranchContext::class)->setBranch($ppn);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+
+    $this->get("/admin/{$ppn->code}/employments/{$employment->getKey()}?section=compensation")
+        ->assertOk()
+        ->assertSee("/admin/{$ppn->code}/employments/{$employment->getKey()}/edit?section=compensation");
+
+    Livewire::test(ViewEmployment::class, ['record' => $employment->getRouteKey()])
+        ->call('setActiveSection', 'leave_policy')
+        ->assertSee("/admin/{$ppn->code}/employments/{$employment->getKey()}/edit?section=leave_policy");
+
+    $this->get("/admin/{$ppn->code}/employments/{$employment->getKey()}/edit?section=compensation")
+        ->assertOk()
+        ->assertSee("/admin/{$ppn->code}/employments/{$employment->getKey()}?section=compensation");
+
+    Livewire::withQueryParams(['section' => 'compensation'])
+        ->test(EditEmployment::class, ['record' => $employment->getRouteKey()])
+        ->assertSet('activeSection', 'compensation')
+        ->call('save')
+        ->assertHasNoFormErrors()
+        ->assertSet('activeSection', 'compensation');
+});

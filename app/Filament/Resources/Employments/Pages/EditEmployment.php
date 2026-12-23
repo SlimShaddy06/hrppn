@@ -226,6 +226,27 @@ class EditEmployment extends EditRecord
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    protected function getRedirectUrlParameters(): array
+    {
+        return [
+            'section' => $this->activeSection,
+        ];
+    }
+
+    protected function getCancelFormAction(): Action
+    {
+        return Action::make('cancel')
+            ->label(__('filament-panels::resources/pages/edit-record.form.actions.cancel.label'))
+            ->url(fn (): string => EmploymentResource::getUrl('view', [
+                'record' => $this->record,
+                'section' => $this->activeSection,
+            ]))
+            ->color('gray');
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
