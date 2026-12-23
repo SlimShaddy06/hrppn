@@ -229,14 +229,12 @@ class ListAttendanceLogs extends ListRecords
 
         /** @var Collection<int, Department> $departments */
         $departments = Department::query()
-            ->select(['id', 'name_ms', 'name_en'])
             ->where('is_active', true)
             ->orderBy('name_ms')
             ->get();
 
         /** @var Collection<int, Employment> $employments */
         $employments = Employment::query()
-            ->select(['id', 'employee_id', 'branch_id', 'department_id', 'staff_no'])
             ->with(['employee:id,full_name', 'department:id,name_ms,name_en'])
             ->where('is_archived', false)
             ->where('status', EmploymentStatus::Active->value)
@@ -245,33 +243,13 @@ class ListAttendanceLogs extends ListRecords
 
         /** @var Collection<int, AttendanceLog> $logsByEmployment */
         $logsByEmployment = AttendanceLog::query()
-            ->select([
-                'id',
-                'branch_id',
-                'employment_id',
-                'employee_id',
-                'work_date',
-                'clock_in_at',
-                'clock_in_lat',
-                'clock_in_lng',
-                'clock_in_location',
-                'clock_out_at',
-                'clock_out_lat',
-                'clock_out_lng',
-                'clock_out_location',
-                'late_minutes',
-                'early_leave_minutes',
-                'is_within_geofence',
-                'status',
-            ])
-            ->with('branch:id,code,name,type,district,latitude,longitude')
+            ->with('branch')
             ->whereDate('work_date', $dateStr)
             ->get()
             ->keyBy('employment_id');
 
         /** @var Collection<int, LeaveApplication> $leavesByEmployment */
         $leavesByEmployment = LeaveApplication::query()
-            ->select(['id', 'employment_id', 'leave_type_id'])
             ->with('leaveType:id,code,name_ms,name_en')
             ->where('status', LeaveStatus::Approved->value)
             ->whereDate('start_date', '<=', $dateStr)

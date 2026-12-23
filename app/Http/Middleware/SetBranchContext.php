@@ -13,6 +13,7 @@ use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -31,9 +32,7 @@ class SetBranchContext
 
             if ($user instanceof User) {
                 $teamId = $this->resolveEffectiveTeamId($user, $tenant);
-                if ($user->relationLoaded('roles') || $user->relationLoaded('permissions')) {
-                    $user->clearTeamScopedPermissionRelations();
-                }
+                $user->unsetRelation('roles')->unsetRelation('permissions');
             }
 
             app(PermissionRegistrar::class)->setPermissionsTeamId($teamId);
@@ -46,8 +45,15 @@ class SetBranchContext
 
     protected function resolveEffectiveTeamId(User $user, Branch $tenant): int
     {
-        if ($user->hasDirectRoleInBranch((int) $tenant->getKey())) {
-            return (int) $tenant->getKey();
+        $tableNames = config('permission.table_names');
+        $hasDirectRoleInTenant = DB::table($tableNames['model_has_roles'])
+            ->where('model_type', $user->getMorphClass())
+            ->where('model_id', $user->getKey())
+            ->where('branch_id', $tenant->getKey())
+            ->exists();
+
+        if ($hasDirectRoleInTenant) {
+            return $tenant->getKey();
         }
 
         // System Admin retains root PPN team permissions when inspecting any branch.
@@ -65,6 +71,6 @@ class SetBranchContext
             }
         }
 
-        return (int) $tenant->getKey();
+        return $tenant->getKey();
     }
 }
