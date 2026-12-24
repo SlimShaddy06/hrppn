@@ -39,6 +39,18 @@ it('renders user creation and edit pages without running distinct queries on bra
     $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
     $superAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
 
+    /** @var User $ppnStaffUser */
+    $ppnStaffUser = User::query()->create([
+        'name' => 'Staf PPN Biasa',
+        'email' => 'staf.biasa.ppn@ppn.test',
+        'password' => bcrypt('Hrppn@2026!Secure'),
+        'locale' => 'ms',
+        'is_active' => true,
+    ]);
+    $ppnStaffUser->branches()->sync([$ppn->getKey() => ['is_default' => true]]);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
+    $ppnStaffUser->syncRoles([SystemRole::Staff->value]);
+
     $queries = [];
     DB::listen(function ($query) use (&$queries): void {
         $queries[] = $query->sql;
@@ -46,7 +58,10 @@ it('renders user creation and edit pages without running distinct queries on bra
 
     $this->actingAs($superAdmin)
         ->get("/admin/{$ppn->code}/users")
-        ->assertOk();
+        ->assertOk()
+        ->assertSee('superadmin@ppn.test')
+        ->assertSee('hrppn@ppn.test')
+        ->assertDontSee('staf.biasa.ppn@ppn.test');
 
     $this->actingAs($superAdmin)
         ->get("/admin/{$ppn->code}/users/create")

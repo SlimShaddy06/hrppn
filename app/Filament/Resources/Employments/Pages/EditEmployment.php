@@ -61,6 +61,7 @@ class EditEmployment extends EditRecord
             $this->record->branch?->code,
             $this->record->position?->localized_name,
             $this->record->status->getLabel(),
+            $this->resolveStaffAccountStatus($this->record)['badge_label'],
         ]);
 
         return implode(' • ', $parts);

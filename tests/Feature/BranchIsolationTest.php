@@ -303,7 +303,7 @@ it('keeps Security & Access and System & Audit sidebar groups visible for Super 
         ->assertSee(__('hrppn.nav.groups.security'))
         ->assertSee(__('hrppn.nav.groups.system'))
         ->assertSee(UserResource::getUrl('index', ['tenant' => $ppn]), false)
-        ->assertSee(RoleResource::getUrl('index', ['tenant' => $ppn]), false)
+        ->assertDontSee(RoleResource::getUrl('index', ['tenant' => $ppn]), false)
         ->assertSee(SettingResource::getUrl('index', ['tenant' => $ppn]), false)
         ->assertSee(__('hrppn.resources.activity.plural'));
 });

@@ -303,6 +303,33 @@ class UserResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(function (Builder $query): Builder {
+                $modelHasRolesTable = config('permission.table_names.model_has_roles', 'model_has_roles');
+                $rolesTable = config('permission.table_names.roles', 'roles');
+                $teamKey = config('permission.column_names.team_foreign_key', 'branch_id');
+                $branchId = app(BranchContext::class)->id();
+                $adminRoles = [
+                    SystemRole::SuperAdmin->value,
+                    SystemRole::HrPpn->value,
+                    SystemRole::BranchAdmin->value,
+                ];
+
+                return $query->whereExists(function ($subQuery) use ($modelHasRolesTable, $rolesTable, $teamKey, $branchId, $adminRoles): void {
+                    $subQuery->selectRaw('1')
+                        ->from($modelHasRolesTable)
+                        ->join($rolesTable, "{$rolesTable}.id", '=', "{$modelHasRolesTable}.role_id")
+                        ->whereColumn("{$modelHasRolesTable}.model_id", 'users.id')
+                        ->where("{$modelHasRolesTable}.model_type", (new User)->getMorphClass())
+                        ->whereIn("{$rolesTable}.name", $adminRoles)
+                        ->when(
+                            $branchId !== null,
+                            fn ($q) => $q->where(function ($branchScope) use ($modelHasRolesTable, $rolesTable, $teamKey, $branchId): void {
+                                $branchScope->where("{$modelHasRolesTable}.{$teamKey}", $branchId)
+                                    ->orWhere("{$rolesTable}.name", SystemRole::SuperAdmin->value);
+                            }),
+                        );
+                });
+            })
             ->columns([
                 TextColumn::make('name')
                     ->label(__('hrppn.resources.user.fields.name'))

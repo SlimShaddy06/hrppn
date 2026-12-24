@@ -515,6 +515,10 @@ it('allows branch admin to appoint own-branch staff as assistant branch admin vi
         SystemRole::Staff->value,
     ]);
 
+    $this->get("/admin/{$besut->code}/employments/{$staffEmployment->getRouteKey()}")
+        ->assertOk()
+        ->assertSee(__('hrppn.resources.employment.login_account.role_badge_unlinked'));
+
     Livewire::test(EditEmployment::class, ['record' => $staffEmployment->getRouteKey()])
         ->callAction('manageStaffLogin', data: [
             'mode' => 'create',
@@ -531,4 +535,19 @@ it('allows branch admin to appoint own-branch staff as assistant branch admin vi
     app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
     expect($promoted->hasRole(SystemRole::BranchAdmin->value))->toBeTrue();
     expect($promoted->isSuperAdmin())->toBeFalse();
+
+    $this->get("/admin/{$besut->code}/employments/{$staffEmployment->getRouteKey()}")
+        ->assertOk()
+        ->assertSee('Admin Cawangan (HR PPK)');
+
+    /** @var Employment $regularStaffEmployment */
+    $regularStaffEmployment = Employment::query()
+        ->withoutGlobalScope('branch')
+        ->where('branch_id', $besut->getKey())
+        ->whereHas('employee.user', fn ($q) => $q->where('email', 'staf.bst@ppn.test'))
+        ->firstOrFail();
+
+    $this->get("/admin/{$besut->code}/employments/{$regularStaffEmployment->getRouteKey()}")
+        ->assertOk()
+        ->assertSee(__('hrppn.resources.employment.login_account.role_badge_staff'));
 });

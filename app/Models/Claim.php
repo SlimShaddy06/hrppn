@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Enums\ClaimStatus;
 use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\HasAuditColumns;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -126,5 +127,35 @@ class Claim extends Model
     public function items(): HasMany
     {
         return $this->hasMany(ClaimItem::class);
+    }
+
+    public function getPeriodLabelAttribute(): string
+    {
+        return self::formatPeriodLabel($this->claim_year, $this->claim_month);
+    }
+
+    public static function formatPeriodLabel(int $year, int $month): string
+    {
+        $safeYear = max(2000, $year);
+        $safeMonth = max(1, min(12, $month));
+
+        return CarbonImmutable::createFromDate($safeYear, $safeMonth, 1)
+            ->locale(app()->getLocale())
+            ->translatedFormat('F Y');
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function monthOptions(): array
+    {
+        $options = [];
+        for ($month = 1; $month <= 12; $month++) {
+            $options[$month] = CarbonImmutable::createFromDate(2026, $month, 1)
+                ->locale(app()->getLocale())
+                ->translatedFormat('F');
+        }
+
+        return $options;
     }
 }

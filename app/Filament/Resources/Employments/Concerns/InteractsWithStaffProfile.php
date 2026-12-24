@@ -778,6 +778,64 @@ trait InteractsWithStaffProfile
             ]);
     }
 
+    /**
+     * @return array{
+     *     has_user: bool,
+     *     is_active: bool,
+     *     is_admin: bool,
+     *     role_value: ?string,
+     *     badge_label: string,
+     *     color: string,
+     * }
+     */
+    public function resolveStaffAccountStatus(?Employment $record): array
+    {
+        $user = $record?->employee->user;
+
+        if (! $record instanceof Employment || ! $user instanceof User) {
+            return [
+                'has_user' => false,
+                'is_active' => false,
+                'is_admin' => false,
+                'role_value' => null,
+                'badge_label' => __('hrppn.resources.employment.login_account.role_badge_unlinked'),
+                'color' => 'gray',
+            ];
+        }
+
+        if ($user->isSuperAdmin()) {
+            $role = SystemRole::SuperAdmin;
+        } else {
+            app(PermissionRegistrar::class)->setPermissionsTeamId($record->branch_id);
+            $user->unsetRelation('roles');
+            $roleName = $user->getRoleNames()->first();
+            $role = is_string($roleName) ? (SystemRole::tryFrom($roleName) ?? SystemRole::Staff) : SystemRole::Staff;
+        }
+
+        $badgeLabel = match ($role) {
+            SystemRole::SuperAdmin => __('hrppn.resources.employment.login_account.role_badge_super_admin'),
+            SystemRole::HrPpn, SystemRole::BranchAdmin => __('hrppn.resources.employment.login_account.role_badge_branch_admin', [
+                'role' => $role->getLabel(),
+            ]),
+            SystemRole::Staff => __('hrppn.resources.employment.login_account.role_badge_staff'),
+        };
+
+        $color = match ($role) {
+            SystemRole::SuperAdmin => 'danger',
+            SystemRole::HrPpn, SystemRole::BranchAdmin => 'primary',
+            SystemRole::Staff => 'gray',
+        };
+
+        return [
+            'has_user' => true,
+            'is_active' => (bool) $user->is_active,
+            'is_admin' => $role !== SystemRole::Staff,
+            'role_value' => $role->value,
+            'badge_label' => $badgeLabel,
+            'color' => $color,
+        ];
+    }
+
     protected function buildAppSettingSection(): Group
     {
         return Group::make([
@@ -813,23 +871,8 @@ trait InteractsWithStaffProfile
                     TextEntry::make('login_role_display')
                         ->label(__('hrppn.resources.employment.login_account.role_label'))
                         ->badge()
-                        ->color('primary')
-                        ->state(function (?Employment $record): string {
-                            if (! $record instanceof Employment) {
-                                return '-';
-                            }
-
-                            $user = $record->employee->user;
-                            if (! $user instanceof User) {
-                                return '-';
-                            }
-
-                            app(PermissionRegistrar::class)->setPermissionsTeamId($record->branch_id);
-                            $user->unsetRelation('roles');
-                            $role = $user->getRoleNames()->first();
-
-                            return $role !== null ? (SystemRole::tryFrom($role)?->getLabel() ?? $role) : '-';
-                        }),
+                        ->color(fn (?Employment $record): string => $this->resolveStaffAccountStatus($record)['color'])
+                        ->state(fn (?Employment $record): string => $this->resolveStaffAccountStatus($record)['badge_label']),
 
                     TextEntry::make('login_email_display')
                         ->label(__('hrppn.resources.employment.login_account.login_email_label'))

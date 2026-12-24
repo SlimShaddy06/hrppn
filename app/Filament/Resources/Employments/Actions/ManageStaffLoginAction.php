@@ -203,6 +203,7 @@ final class ManageStaffLoginAction
                         ->modalDescription(__('hrppn.resources.employment.login_account.unlink_confirm'))
                         ->action(function (Page $livewire) use ($record): void {
                             app(SyncStaffUserAccountAction::class)->unlink($record);
+                            $record->unsetRelation('employee');
 
                             Notification::make()
                                 ->title(__('hrppn.resources.employment.login_account.unlinked_notice'))
@@ -220,6 +221,7 @@ final class ManageStaffLoginAction
                 $actor = Auth::user();
 
                 $user = app(SyncStaffUserAccountAction::class)->execute($record, $data, $actor);
+                $record->unsetRelation('employee');
 
                 Notification::make()
                     ->title(__('hrppn.resources.employment.login_account.saved_notice', ['email' => $user->email]))

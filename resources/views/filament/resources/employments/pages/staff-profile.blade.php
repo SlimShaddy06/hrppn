@@ -4,6 +4,7 @@
     $formSections = $this->getFormSectionKeys();
     $record = $this->getRecord();
     $isEditMode = $this instanceof \App\Filament\Resources\Employments\Pages\EditEmployment;
+    $accountStatus = $this->resolveStaffAccountStatus($record instanceof \App\Models\Employment ? $record : null);
 @endphp
 
 <x-filament-panels::page>
@@ -16,6 +17,24 @@
     >
         {{-- Left Vertical Menu Card --}}
         <aside class="hrppn-staff-sidebar w-full shrink-0 lg:sticky lg:top-20 lg:w-64 xl:w-72">
+            <div class="border-b border-slate-100 px-4 py-3 dark:border-white/10">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    {{ __('hrppn.resources.employment.login_account.account_type_label') }}
+                </div>
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <x-filament::badge :color="$accountStatus['color']">
+                        {{ $accountStatus['badge_label'] }}
+                    </x-filament::badge>
+                    @if ($accountStatus['has_user'])
+                        <x-filament::badge :color="$accountStatus['is_active'] ? 'success' : 'danger'">
+                            {{ $accountStatus['is_active']
+                                ? __('hrppn.resources.employment.login_account.status_linked')
+                                : __('hrppn.resources.employment.login_account.status_disabled') }}
+                        </x-filament::badge>
+                    @endif
+                </div>
+            </div>
+
             <nav aria-label="Staff Profile Navigation" class="flex flex-row gap-1 overflow-x-auto p-2 lg:flex-col lg:gap-0.5 lg:overflow-x-visible lg:px-0 lg:py-2">
                 @foreach ($sections as $key => $item)
                     <button

@@ -16,7 +16,6 @@ use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\SetBranchContext;
 use App\Http\Middleware\SetUserLocale;
 use App\Models\Branch;
-use App\Models\User;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
@@ -201,7 +200,7 @@ class AdminPanelProvider extends PanelProvider
                 FilamentShieldPlugin::make()
                     ->scopeToTenant(false)
                     ->navigationGroup(fn (): string => __('hrppn.nav.groups.security'))
-                    ->registerNavigation(static fn (): bool => User::isCurrentSuperAdmin()),
+                    ->registerNavigation(false),
             ])
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,

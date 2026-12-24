@@ -63,11 +63,9 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -606,6 +604,7 @@ class EmploymentResource extends Resource
 
                 return self::getUrl('view', ['record' => $record]);
             })
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('is_archived', false))
             ->columns([
                 TextColumn::make('branch.code')
                     ->label(__('hrppn.resources.employment.fields.branch'))
@@ -670,11 +669,6 @@ class EmploymentResource extends Resource
                     ->label(__('hrppn.resources.employment.fields.status'))
                     ->badge()
                     ->color(fn (EmploymentStatus $state): string => $state->color()),
-
-                IconColumn::make('is_archived')
-                    ->label(__('hrppn.resources.employment.fields.is_archived'))
-                    ->boolean()
-                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -688,9 +682,6 @@ class EmploymentResource extends Resource
                     ->label(__('hrppn.resources.employment.fields.employment_type'))
                     ->relationship('employmentType', 'name_ms')
                     ->getOptionLabelFromRecordUsing(fn (EmploymentType $record): string => $record->localized_name),
-                TernaryFilter::make('is_archived')
-                    ->label(__('hrppn.resources.employment.fields.is_archived'))
-                    ->default(false),
             ])
             ->recordActions([
                 ViewAction::make()

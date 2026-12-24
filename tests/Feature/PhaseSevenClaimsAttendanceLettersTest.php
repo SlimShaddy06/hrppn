@@ -9,6 +9,7 @@ use App\Enums\LeaveStatus;
 use App\Enums\PayrollStatus;
 use App\Enums\SystemRole;
 use App\Filament\Resources\AttendanceLogs\Pages\ListAttendanceLogs;
+use App\Filament\Resources\Claims\Pages\ListClaims;
 use App\Filament\Resources\MyClaims\Pages\CreateMyClaim;
 use App\Models\AttendanceLog;
 use App\Models\Branch;
@@ -139,7 +140,36 @@ it('calculates tiered mileage claims, enforces annual limits, and pays approved 
     $this->actingAs($staffUser)->get("/admin/{$besut->code}/my-claims")->assertOk();
     $this->actingAs($staffUser)->get("/admin/{$besut->code}/claims")->assertForbidden();
     session()->flush();
-    $this->actingAs($besutAdmin)->get("/admin/{$besut->code}/claims")->assertOk();
+    $this->actingAs($besutAdmin)->get("/admin/{$besut->code}/claims")
+        ->assertOk()
+        ->assertSee(Claim::formatPeriodLabel(2027, 10));
+
+    // Create another claim in December 2026 and verify monthly grouping & filters
+    $decClaim = Claim::query()->create([
+        'branch_id' => $besut->getKey(),
+        'employment_id' => $employment->getKey(),
+        'employee_id' => $employment->employee_id,
+        'claim_no' => 'CLM-BST-DEC-2026',
+        'title' => 'Tuntutan Disember',
+        'claim_month' => 12,
+        'claim_year' => 2026,
+        'total_amount_sen' => 5000,
+        'pay_with_payroll' => true,
+        'status' => ClaimStatus::Pending->value,
+        'submitted_at' => now(),
+    ]);
+
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    Livewire::test(ListClaims::class)
+        ->assertCanSeeTableRecords([$claim, $decClaim])
+        ->filterTable('claim_month', 12)
+        ->filterTable('claim_year', 2026)
+        ->assertCanSeeTableRecords([$decClaim])
+        ->assertCanNotSeeTableRecords([$claim]);
 });
 
 it('enforces geofence on attendance clock-in, tracks late/early leave, and imports biometric CSV', function (): void {

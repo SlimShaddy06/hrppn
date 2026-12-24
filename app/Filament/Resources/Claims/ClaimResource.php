@@ -20,9 +20,11 @@ use Filament\Resources\Resource;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
@@ -76,12 +78,42 @@ class ClaimResource extends Resource
     {
         return $table
             ->defaultSort('id', 'desc')
+            ->groups([
+                Group::make('claim_month')
+                    ->label(__('hrppn.resources.claim.fields.period'))
+                    ->titlePrefixedWithLabel(false)
+                    ->getKeyFromRecordUsing(fn (Claim $record): string => sprintf('%04d-%02d', $record->claim_year, $record->claim_month))
+                    ->getTitleFromRecordUsing(fn (Claim $record): string => $record->period_label)
+                    ->groupQueryUsing(fn (QueryBuilder $query): QueryBuilder => $query->groupBy('claim_year', 'claim_month'))
+                    ->orderQueryUsing(fn (Builder $query, string $direction): Builder => $query->orderBy('claim_year', $direction)->orderBy('claim_month', $direction))
+                    ->scopeQueryUsing(fn (Builder $query, Claim $record): Builder => $query->where('claim_year', $record->claim_year)->where('claim_month', $record->claim_month))
+                    ->scopeQueryByKeyUsing(function (Builder $query, ?string $key): Builder {
+                        if ($key === null || ! preg_match('/^(\d{4})-(\d{2})$/', $key, $matches)) {
+                            return $query;
+                        }
+
+                        return $query
+                            ->where('claim_year', (int) $matches[1])
+                            ->where('claim_month', (int) $matches[2]);
+                    })
+                    ->collapsible(),
+            ])
+            ->defaultGroup('claim_month', direction: 'desc')
             ->recordAction('view_items')
             ->columns([
                 TextColumn::make('claim_no')
                     ->label(__('hrppn.resources.claim.fields.claim_no'))
                     ->searchable()
                     ->sortable(),
+
+                TextColumn::make('period_label')
+                    ->label(__('hrppn.resources.claim.fields.period'))
+                    ->state(fn (Claim $record): string => $record->period_label)
+                    ->badge()
+                    ->color('gray')
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query
+                        ->orderBy('claim_year', $direction)
+                        ->orderBy('claim_month', $direction)),
 
                 TextColumn::make('employment.staff_no')
                     ->label(__('hrppn.resources.claim.fields.staff_no'))
@@ -113,6 +145,30 @@ class ClaimResource extends Resource
                     ->color(fn (ClaimStatus $state): string => $state->getColor()),
             ])
             ->filters([
+                SelectFilter::make('claim_month')
+                    ->label(__('hrppn.resources.payroll_run.fields.month'))
+                    ->options(fn (): array => Claim::monthOptions()),
+                SelectFilter::make('claim_year')
+                    ->label(__('hrppn.resources.payroll_run.fields.year'))
+                    ->options(function (): array {
+                        $years = Claim::query()
+                            ->distinct()
+                            ->orderByDesc('claim_year')
+                            ->pluck('claim_year')
+                            ->map(fn (mixed $year): int => (int) $year)
+                            ->all();
+
+                        $currentYear = (int) now('Asia/Kuala_Lumpur')->year;
+                        if (! in_array($currentYear, $years, true)) {
+                            array_unshift($years, $currentYear);
+                        }
+
+                        rsort($years);
+
+                        return collect($years)
+                            ->mapWithKeys(fn (int $year): array => [$year => (string) $year])
+                            ->all();
+                    }),
                 SelectFilter::make('status')
                     ->label(__('hrppn.resources.claim.fields.status'))
                     ->options(ClaimStatus::options()),
