@@ -270,25 +270,21 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100 dark:divide-white/5">
                             @foreach ($rows as $row)
-                                <tr class="hover:bg-slate-50/70 dark:hover:bg-white/5">
+                                @php
+                                    $hasRowNote = $row['note_category_label'] || $row['destination'] || $row['notes'];
+                                    $noteAccentClass = match ($row['note_category_color'] ?? null) {
+                                        'warning' => 'border-l-amber-400 dark:border-l-amber-500',
+                                        'danger' => 'border-l-rose-400 dark:border-l-rose-500',
+                                        'success' => 'border-l-emerald-400 dark:border-l-emerald-500',
+                                        'info' => 'border-l-sky-400 dark:border-l-sky-500',
+                                        'primary' => 'border-l-primary-400 dark:border-l-primary-500',
+                                        default => 'border-l-slate-300 dark:border-l-slate-600',
+                                    };
+                                @endphp
+                                <tr class="hover:bg-slate-50/70 dark:hover:bg-white/5 {{ $hasRowNote ? 'border-b-0' : '' }}">
                                     <td class="px-3 py-2 align-top break-words">
                                         <div class="font-semibold text-slate-900 dark:text-white">{{ $row['full_name'] }}</div>
                                         <div class="text-[11px] text-slate-500 dark:text-slate-400">{{ $row['staff_no'] }}</div>
-                                        @if ($row['note_category_label'] || $row['destination'] || $row['notes'])
-                                            <div class="mt-1 space-y-0.5 rounded-md border border-slate-200/80 bg-slate-50 px-2 py-1 text-[10px] leading-snug dark:border-white/10 dark:bg-white/5">
-                                                <div class="flex flex-wrap items-center gap-1">
-                                                    @if ($row['note_category_label'])
-                                                        <span class="font-semibold text-slate-700 dark:text-slate-200">{{ $row['note_category_label'] }}</span>
-                                                    @endif
-                                                    @if ($row['destination'])
-                                                        <span class="text-slate-500 dark:text-slate-400">→ {{ $row['destination'] }}</span>
-                                                    @endif
-                                                </div>
-                                                @if ($row['notes'])
-                                                    <div class="text-slate-600 dark:text-slate-300">{{ $row['notes'] }}</div>
-                                                @endif
-                                            </div>
-                                        @endif
                                     </td>
                                     <td class="px-2.5 py-2 align-top text-slate-600 break-words dark:text-slate-300">
                                         {{ $row['department'] }}
@@ -364,6 +360,32 @@
                                         @endif
                                     </td>
                                 </tr>
+                                @if ($hasRowNote)
+                                    <tr class="bg-slate-50/40 dark:bg-white/[0.02]">
+                                        <td colspan="6" class="px-3 pt-0 pb-2.5">
+                                            <div class="rounded-lg border border-slate-200/80 border-l-[3px] bg-white px-3 py-2 text-[11px] leading-relaxed shadow-2xs dark:border-white/10 dark:bg-slate-900/80 {{ $noteAccentClass }}">
+                                                @if ($row['note_category_label'] || $row['destination'])
+                                                    <div class="flex flex-wrap items-center gap-2 {{ $row['notes'] ? 'mb-1' : '' }}">
+                                                        @if ($row['note_category_label'])
+                                                            <x-filament::badge :color="$row['note_category_color'] ?? 'gray'" size="sm">
+                                                                {{ $row['note_category_label'] }}
+                                                            </x-filament::badge>
+                                                        @endif
+                                                        @if ($row['destination'])
+                                                            <span class="inline-flex items-center gap-1 font-medium text-slate-800 break-words dark:text-slate-100">
+                                                                <x-filament::icon icon="heroicon-m-map-pin" class="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                                                <span>{{ $row['destination'] }}</span>
+                                                            </span>
+                                                        @endif
+                                                    </div>
+                                                @endif
+                                                @if ($row['notes'])
+                                                    <p class="whitespace-pre-line break-words text-slate-600 dark:text-slate-300">{{ trim((string) $row['notes']) }}</p>
+                                                @endif
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @endif
                             @endforeach
                         </tbody>
                     </table>

@@ -94,17 +94,34 @@
                         @endif
                     </div>
                     @if ($todayLog?->note_category || $todayLog?->destination || $todayLog?->notes)
-                        <div class="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
-                            @if ($todayLog->note_category)
-                                <x-filament::badge :color="$todayLog->note_category->getColor()" size="sm">
-                                    {{ $todayLog->note_category->getLabel() }}
-                                </x-filament::badge>
+                        @php
+                            $todayAccent = match ($todayLog->note_category?->getColor()) {
+                                'warning' => 'border-l-amber-400 dark:border-l-amber-500',
+                                'danger' => 'border-l-rose-400 dark:border-l-rose-500',
+                                'success' => 'border-l-emerald-400 dark:border-l-emerald-500',
+                                'info' => 'border-l-sky-400 dark:border-l-sky-500',
+                                'primary' => 'border-l-primary-400 dark:border-l-primary-500',
+                                default => 'border-l-gray-300 dark:border-l-gray-600',
+                            };
+                        @endphp
+                        <div class="mt-2 max-w-xl rounded-lg border border-gray-200/80 border-l-[3px] bg-gray-50/80 px-3 py-2 text-xs leading-relaxed dark:border-white/10 dark:bg-white/5 {{ $todayAccent }}">
+                            @if ($todayLog->note_category || filled($todayLog->destination))
+                                <div class="flex flex-wrap items-center gap-2 {{ filled($todayLog->notes) ? 'mb-1' : '' }}">
+                                    @if ($todayLog->note_category)
+                                        <x-filament::badge :color="$todayLog->note_category->getColor()" size="sm">
+                                            {{ $todayLog->note_category->getLabel() }}
+                                        </x-filament::badge>
+                                    @endif
+                                    @if (filled($todayLog->destination))
+                                        <span class="inline-flex items-center gap-1 font-medium text-gray-800 break-words dark:text-gray-100">
+                                            <x-filament::icon icon="heroicon-m-map-pin" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                                            <span>{{ $todayLog->destination }}</span>
+                                        </span>
+                                    @endif
+                                </div>
                             @endif
-                            @if ($todayLog->destination)
-                                <span class="font-medium text-gray-700 dark:text-gray-200">{{ $todayLog->destination }}</span>
-                            @endif
-                            @if ($todayLog->notes)
-                                <span class="text-gray-500 dark:text-gray-400">— {{ $todayLog->notes }}</span>
+                            @if (filled($todayLog->notes))
+                                <p class="whitespace-pre-line break-words text-gray-600 dark:text-gray-300">{{ trim((string) $todayLog->notes) }}</p>
                             @endif
                         </div>
                     @endif
@@ -293,28 +310,52 @@
                                 <td class="px-2.5 py-2 text-center font-medium tabular-nums whitespace-nowrap">
                                     {{ $row['hours_display'] ?? '' }}
                                 </td>
-                                <td class="px-2.5 py-2">
-                                    <div class="space-y-0.5">
+                                <td class="max-w-[280px] px-2.5 py-2 align-top">
+                                    <div class="space-y-1.5">
                                         @if ($row['holiday_name'])
-                                            <div class="font-semibold text-lime-800 dark:text-lime-300">{{ $row['holiday_name'] }}</div>
+                                            <div class="inline-flex items-center gap-1.5 rounded-md bg-lime-100/80 px-2 py-0.5 text-[11px] font-semibold text-lime-800 dark:bg-lime-900/40 dark:text-lime-200">
+                                                <x-filament::icon icon="heroicon-m-calendar-days" class="h-3.5 w-3.5 shrink-0" />
+                                                <span class="break-words">{{ $row['holiday_name'] }}</span>
+                                            </div>
                                         @endif
                                         @if ($row['leave_name'] && ! $row['clock_in_display'])
-                                            <div class="font-medium text-sky-700 dark:text-sky-300">{{ $row['leave_name'] }}</div>
+                                            <div class="inline-flex items-center gap-1.5 rounded-md bg-sky-100/80 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
+                                                <x-filament::icon icon="heroicon-m-briefcase" class="h-3.5 w-3.5 shrink-0" />
+                                                <span class="break-words">{{ $row['leave_name'] }}</span>
+                                            </div>
                                         @endif
                                         @if ($row['has_note'])
-                                            <div class="flex flex-wrap items-center gap-1.5">
-                                                @if ($row['note_category_label'])
-                                                    <x-filament::badge :color="$row['note_category_color']" size="sm">
-                                                        {{ $row['note_category_label'] }}
-                                                    </x-filament::badge>
+                                            @php
+                                                $rowNoteColor = $row['note_category_label'] ? $row['note_category_color'] : $row['status_color'];
+                                                $rowAccent = match ($rowNoteColor) {
+                                                    'warning' => 'border-l-amber-400 dark:border-l-amber-500',
+                                                    'danger' => 'border-l-rose-400 dark:border-l-rose-500',
+                                                    'success' => 'border-l-emerald-400 dark:border-l-emerald-500',
+                                                    'info' => 'border-l-sky-400 dark:border-l-sky-500',
+                                                    'primary' => 'border-l-primary-400 dark:border-l-primary-500',
+                                                    default => 'border-l-gray-300 dark:border-l-gray-600',
+                                                };
+                                            @endphp
+                                            <div class="rounded-md border border-gray-200/80 border-l-[3px] bg-white/90 px-2.5 py-1.5 text-[11px] leading-relaxed shadow-2xs dark:border-white/10 dark:bg-gray-900/60 {{ $rowAccent }}">
+                                                @if ($row['note_category_label'] || filled($row['destination']))
+                                                    <div class="flex flex-wrap items-center gap-1.5 {{ filled($row['notes']) ? 'mb-1' : '' }}">
+                                                        @if ($row['note_category_label'])
+                                                            <x-filament::badge :color="$row['note_category_color']" size="sm">
+                                                                {{ $row['note_category_label'] }}
+                                                            </x-filament::badge>
+                                                        @endif
+                                                        @if (filled($row['destination']))
+                                                            <span class="inline-flex items-center gap-1 font-medium text-gray-800 break-words dark:text-gray-100">
+                                                                <x-filament::icon icon="heroicon-m-map-pin" class="h-3 w-3 shrink-0 text-gray-400" />
+                                                                <span>{{ $row['destination'] }}</span>
+                                                            </span>
+                                                        @endif
+                                                    </div>
                                                 @endif
-                                                @if ($row['destination'])
-                                                    <span class="font-medium text-gray-800 dark:text-gray-200">{{ $row['destination'] }}</span>
+                                                @if (filled($row['notes']))
+                                                    <p class="whitespace-pre-line break-words text-gray-600 dark:text-gray-300">{{ trim((string) $row['notes']) }}</p>
                                                 @endif
                                             </div>
-                                            @if ($row['notes'])
-                                                <div class="text-gray-600 dark:text-gray-400">{{ $row['notes'] }}</div>
-                                            @endif
                                         @endif
                                     </div>
                                 </td>

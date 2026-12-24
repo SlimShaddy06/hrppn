@@ -25,6 +25,7 @@ use Filament\Resources\Resource;
 use Filament\Support\Enums\TextSize;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -198,24 +199,9 @@ class AttendanceLogResource extends Resource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('notes')
+                ViewColumn::make('notes')
                     ->label(__('hrppn.my_attendance.remarks_column'))
-                    ->size(TextSize::ExtraSmall)
-                    ->state(function (AttendanceLog $record): string {
-                        $parts = [];
-                        if ($record->note_category !== null) {
-                            $parts[] = $record->note_category->getLabel();
-                        }
-                        if ($record->destination !== null && $record->destination !== '') {
-                            $parts[] = '→ '.$record->destination;
-                        }
-                        if ($record->notes !== null && $record->notes !== '') {
-                            $parts[] = $record->notes;
-                        }
-
-                        return $parts !== [] ? implode(' | ', $parts) : '-';
-                    })
-                    ->wrap()
+                    ->view('filament.resources.attendance-logs.partials.note-cell')
                     ->searchable(['destination', 'notes'])
                     ->extraHeaderAttributes($compactHeader)
                     ->extraCellAttributes($compactCell),
