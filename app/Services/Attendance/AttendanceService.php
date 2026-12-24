@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Attendance;
 
+use App\Enums\AttendanceNoteCategory;
 use App\Enums\AttendanceStatus;
 use App\Models\AttendanceLog;
 use App\Models\Branch;
@@ -42,6 +43,9 @@ class AttendanceService
         ?string $selfiePath = null,
         bool $enforceGeofence = true,
         ?string $locationName = null,
+        ?AttendanceNoteCategory $noteCategory = null,
+        ?string $destination = null,
+        ?string $notes = null,
     ): AttendanceLog {
         $employment->loadMissing('branch');
         $branch = $employment->branch;
@@ -90,24 +94,38 @@ class AttendanceService
 
         $status = $lateMinutes > 0 ? AttendanceStatus::Late : AttendanceStatus::Present;
         $resolvedLocationName = $this->geocoder->resolve($lat, $lng, $branch, $withinGeofence, $locationName);
+        $cleanDestination = $this->cleanText($destination, 180);
+        $cleanNotes = $this->cleanText($notes, 1000);
+
+        $attributes = [
+            'branch_id' => $employment->branch_id,
+            'employee_id' => $employment->employee_id,
+            'clock_in_at' => $workTime,
+            'clock_in_lat' => $lat,
+            'clock_in_lng' => $lng,
+            'clock_in_location' => $resolvedLocationName,
+            'clock_in_distance_m' => $distanceM,
+            'is_within_geofence' => $withinGeofence,
+            'selfie_path' => $selfiePath,
+            'selfie_disk' => 'private',
+            'source' => 'web',
+            'status' => $status,
+            'late_minutes' => $lateMinutes,
+        ];
+
+        if ($noteCategory !== null || $existing === null) {
+            $attributes['note_category'] = $noteCategory;
+        }
+        if ($cleanDestination !== null) {
+            $attributes['destination'] = $cleanDestination;
+        }
+        if ($cleanNotes !== null) {
+            $attributes['notes'] = $cleanNotes;
+        }
 
         return AttendanceLog::query()->withoutGlobalScope('branch')->updateOrCreate(
             ['employment_id' => $employment->getKey(), 'work_date' => $workDate],
-            [
-                'branch_id' => $employment->branch_id,
-                'employee_id' => $employment->employee_id,
-                'clock_in_at' => $workTime,
-                'clock_in_lat' => $lat,
-                'clock_in_lng' => $lng,
-                'clock_in_location' => $resolvedLocationName,
-                'clock_in_distance_m' => $distanceM,
-                'is_within_geofence' => $withinGeofence,
-                'selfie_path' => $selfiePath,
-                'selfie_disk' => 'private',
-                'source' => 'web',
-                'status' => $status,
-                'late_minutes' => $lateMinutes,
-            ],
+            $attributes,
         );
     }
 
@@ -117,6 +135,9 @@ class AttendanceService
         ?float $lat = null,
         ?float $lng = null,
         ?string $locationName = null,
+        ?AttendanceNoteCategory $noteCategory = null,
+        ?string $destination = null,
+        ?string $notes = null,
     ): AttendanceLog {
         $employment->loadMissing('branch');
         $workTime = CarbonImmutable::instance($timestamp)->setTimezone('Asia/Kuala_Lumpur');
@@ -173,16 +194,98 @@ class AttendanceService
             $outLocationName = $this->geocoder->resolve($lat, $lng, $branch, $outWithinGeofence, $locationName);
         }
 
-        $log->update([
+        $updates = [
             'clock_out_at' => $workTime,
             'clock_out_lat' => $lat,
             'clock_out_lng' => $lng,
             'clock_out_location' => $outLocationName,
             'early_leave_minutes' => $earlyMinutes,
             'status' => $status,
-        ]);
+        ];
+
+        $cleanDestination = $this->cleanText($destination, 180);
+        $cleanNotes = $this->cleanText($notes, 1000);
+
+        if ($noteCategory !== null) {
+            $updates['note_category'] = $noteCategory;
+        }
+        if ($cleanDestination !== null) {
+            $updates['destination'] = $cleanDestination;
+        }
+        if ($cleanNotes !== null) {
+            $updates['notes'] = $cleanNotes;
+        }
+
+        $log->update($updates);
 
         return $log->refresh();
+    }
+
+    /**
+     * Save or update attendance remark/movement note for a specific work date
+     * without altering existing clock-in or clock-out timestamps.
+     */
+    public function saveNote(
+        Employment $employment,
+        CarbonInterface $date,
+        ?AttendanceNoteCategory $noteCategory,
+        ?string $destination,
+        ?string $notes,
+    ): AttendanceLog {
+        $employment->loadMissing('branch');
+        $workDate = CarbonImmutable::instance($date)->setTimezone('Asia/Kuala_Lumpur')->toDateString();
+        $cleanDestination = $this->cleanText($destination, 180);
+        $cleanNotes = $this->cleanText($notes, 1000);
+
+        if ($noteCategory === null && $cleanDestination === null && $cleanNotes === null) {
+            throw new LogicException(__('hrppn.my_attendance.note_required_error'));
+        }
+
+        /** @var AttendanceLog|null $existing */
+        $existing = AttendanceLog::query()
+            ->withoutGlobalScope('branch')
+            ->where('employment_id', $employment->getKey())
+            ->whereDate('work_date', $workDate)
+            ->first();
+
+        if ($existing !== null) {
+            $existing->update([
+                'note_category' => $noteCategory,
+                'destination' => $cleanDestination,
+                'notes' => $cleanNotes,
+            ]);
+
+            return $existing->refresh();
+        }
+
+        return AttendanceLog::query()->withoutGlobalScope('branch')->create([
+            'branch_id' => $employment->branch_id,
+            'employment_id' => $employment->getKey(),
+            'employee_id' => $employment->employee_id,
+            'work_date' => $workDate,
+            'is_within_geofence' => true,
+            'source' => 'note',
+            'status' => AttendanceStatus::Absent,
+            'late_minutes' => 0,
+            'early_leave_minutes' => 0,
+            'note_category' => $noteCategory,
+            'destination' => $cleanDestination,
+            'notes' => $cleanNotes,
+        ]);
+    }
+
+    protected function cleanText(?string $value, int $maxLength): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        return mb_substr($trimmed, 0, $maxLength);
     }
 
     /**

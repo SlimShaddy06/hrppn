@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\PayrollRuns;
 
+use App\Enums\EmploymentStatus;
 use App\Enums\PayrollRunType;
 use App\Enums\PayrollStatus;
+use App\Enums\ProrateMethod;
 use App\Filament\Resources\PayrollRuns\Pages\CreatePayrollRun;
 use App\Filament\Resources\PayrollRuns\Pages\ListPayrollRuns;
 use App\Filament\Resources\PayrollRuns\Pages\ViewPayrollRun;
 use App\Filament\Resources\PayrollRuns\RelationManagers\PayrollAdjustmentsRelationManager;
 use App\Filament\Resources\PayrollRuns\RelationManagers\PayrollItemsRelationManager;
+use App\Models\Department;
+use App\Models\Employment;
 use App\Models\PayrollRun;
 use App\Support\BranchContext;
 use App\Support\MoneyHelper;
@@ -22,7 +26,9 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -51,6 +57,61 @@ class PayrollRunResource extends Resource
     public static function getNavigationGroup(): ?string
     {
         return __('hrppn.nav.groups.payroll');
+    }
+
+    /**
+     * @return list<Component>
+     */
+    public static function getRunOptionsSchema(): array
+    {
+        return [
+            Toggle::make('include_overtime')
+                ->label(__('hrppn.resources.payroll_run.fields.include_overtime'))
+                ->default(true),
+            Toggle::make('include_claims')
+                ->label(__('hrppn.resources.payroll_run.fields.include_claims'))
+                ->default(true),
+            Toggle::make('include_unpaid_leave')
+                ->label(__('hrppn.resources.payroll_run.fields.include_unpaid_leave'))
+                ->default(true),
+            Toggle::make('include_recurring_deductions')
+                ->label(__('hrppn.resources.payroll_run.fields.include_recurring_deductions'))
+                ->default(true),
+            Select::make('prorate_method_override')
+                ->label(__('hrppn.resources.payroll_run.fields.prorate_method_override'))
+                ->options(ProrateMethod::options())
+                ->placeholder(__('hrppn.resources.payroll_run.fields.prorate_default_branch'))
+                ->nullable(),
+            Select::make('selected_department_ids')
+                ->label(__('hrppn.resources.payroll_run.fields.selected_departments'))
+                ->options(fn (): array => Department::query()
+                    ->where('is_active', true)
+                    ->orderBy('name_ms')
+                    ->get()
+                    ->mapWithKeys(fn (Department $d): array => [$d->getKey() => $d->localized_name])
+                    ->all())
+                ->multiple()
+                ->searchable()
+                ->preload()
+                ->placeholder(__('hrppn.common.all'))
+                ->helperText(__('hrppn.resources.payroll_run.helpers.selected_departments')),
+            Select::make('excluded_employment_ids')
+                ->label(__('hrppn.resources.payroll_run.fields.excluded_employments'))
+                ->options(fn (): array => Employment::query()
+                    ->with('employee')
+                    ->where('is_archived', false)
+                    ->where('status', EmploymentStatus::Active->value)
+                    ->orderBy('staff_no')
+                    ->get()
+                    ->mapWithKeys(fn (Employment $e): array => [$e->getKey() => "{$e->staff_no} — {$e->employee->full_name}"])
+                    ->all())
+                ->multiple()
+                ->searchable()
+                ->preload()
+                ->placeholder(__('hrppn.common.none'))
+                ->helperText(__('hrppn.resources.payroll_run.helpers.excluded_employments'))
+                ->columnSpanFull(),
+        ];
     }
 
     public static function form(Schema $schema): Schema
@@ -100,7 +161,7 @@ class PayrollRunResource extends Resource
                             ),
 
                         DatePicker::make('pay_date')
-                            ->label(__('hrppn.resources.payroll_run.fields.period'))
+                            ->label(__('hrppn.resources.payroll_run.fields.pay_date'))
                             ->default($now->endOfMonth()->toDateString())
                             ->required(),
 
@@ -109,6 +170,13 @@ class PayrollRunResource extends Resource
                             ->rows(2)
                             ->columnSpanFull(),
                     ]),
+
+                Section::make(__('hrppn.resources.payroll_run.sections.processing_options'))
+                    ->description(__('hrppn.resources.payroll_run.sections.processing_options_desc'))
+                    ->columns(2)
+                    ->collapsible()
+                    ->collapsed(fn (string $operation): bool => $operation === 'view')
+                    ->schema(static::getRunOptionsSchema()),
             ]);
     }
 
@@ -116,10 +184,12 @@ class PayrollRunResource extends Resource
     {
         return $table
             ->defaultSort('year', 'desc')
+            ->modifyQueryUsing(fn ($query) => $query->withCount(['adjustments', 'overrides', 'loanOverrides']))
             ->columns([
                 TextColumn::make('period_label')
                     ->label(__('hrppn.resources.payroll_run.fields.period'))
                     ->state(fn (PayrollRun $record): string => $record->period_label)
+                    ->description(fn (PayrollRun $record): string => __('hrppn.resources.payroll_run.fields.pay_date').': '.$record->pay_date->format(config('hrppn.formatting.date', 'd/m/Y')))
                     ->sortable(query: fn ($query, string $direction) => $query->orderBy('year', $direction)->orderBy('month', $direction)),
 
                 TextColumn::make('run_type')
@@ -136,6 +206,28 @@ class PayrollRunResource extends Resource
                     ->label(__('hrppn.resources.payroll_run.fields.headcount'))
                     ->numeric()
                     ->alignCenter(),
+
+                TextColumn::make('special_items')
+                    ->label(__('hrppn.resources.payroll_run.fields.special_items'))
+                    ->state(function (PayrollRun $record): string {
+                        $adj = (int) ($record->adjustments_count ?? 0);
+                        $ov = (int) ($record->overrides_count ?? 0) + (int) ($record->loan_overrides_count ?? 0);
+                        if ($adj === 0 && $ov === 0) {
+                            return '-';
+                        }
+                        $parts = [];
+                        if ($adj > 0) {
+                            $parts[] = "{$adj} ".__('hrppn.resources.payroll_run.badges.adj_short');
+                        }
+                        if ($ov > 0) {
+                            $parts[] = "{$ov} ".__('hrppn.resources.payroll_run.badges.override_short');
+                        }
+
+                        return implode(' • ', $parts);
+                    })
+                    ->badge()
+                    ->color(fn (string $state): string => $state === '-' ? 'gray' : 'info')
+                    ->toggleable(),
 
                 TextColumn::make('total_gross_sen')
                     ->label(__('hrppn.resources.payroll_run.fields.total_gross'))

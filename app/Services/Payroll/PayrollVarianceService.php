@@ -8,6 +8,7 @@ use App\Enums\PayrollRunType;
 use App\Enums\PayrollStatus;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
+use App\Support\MoneyHelper;
 
 class PayrollVarianceService
 {
@@ -25,7 +26,14 @@ class PayrollVarianceService
      *     },
      *     new_joiners: list<array{staff_no: string, employee_name: string, net_sen: int}>,
      *     leavers: list<array{staff_no: string, employee_name: string, previous_net_sen: int}>,
-     *     changed_items: list<array{staff_no: string, employee_name: string, previous_net_sen: int, current_net_sen: int, diff_sen: int}>
+     *     changed_items: list<array{
+     *         staff_no: string,
+     *         employee_name: string,
+     *         previous_net_sen: int,
+     *         current_net_sen: int,
+     *         diff_sen: int,
+     *         reasons: list<string>
+     *     }>
      * }
      */
     public function compareWithPrevious(PayrollRun $currentRun): array
@@ -89,6 +97,7 @@ class PayrollVarianceService
                     'previous_net_sen' => $prevItem->net_salary_sen,
                     'current_net_sen' => $item->net_salary_sen,
                     'diff_sen' => $diffSen,
+                    'reasons' => $this->buildChangeReasons($prevItem, $item),
                 ];
             }
         }
@@ -117,5 +126,36 @@ class PayrollVarianceService
             'leavers' => $leavers,
             'changed_items' => $changedItems,
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function buildChangeReasons(PayrollItem $prev, PayrollItem $curr): array
+    {
+        $isEn = app()->getLocale() === 'en';
+        $reasons = [];
+
+        $components = [
+            [$isEn ? 'Basic' : 'Gaji Pokok', $curr->basic_salary_sen - $prev->basic_salary_sen],
+            [$isEn ? 'Allowances/Adj' : 'Elaun/Pelarasan', $curr->total_allowances_sen - $prev->total_allowances_sen],
+            ['OT', $curr->overtime_sen - $prev->overtime_sen],
+            [$isEn ? 'Loans/Other Ded' : 'Hutang/Pot. Lain', -($curr->other_deductions_sen - $prev->other_deductions_sen)],
+            [
+                $isEn ? 'Statutory/PCB' : 'Berkanun/PCB',
+                -(($curr->epf_employee_sen + $curr->socso_employee_sen + $curr->eis_employee_sen + $curr->pcb_sen + $curr->zakat_sen)
+                - ($prev->epf_employee_sen + $prev->socso_employee_sen + $prev->eis_employee_sen + $prev->pcb_sen + $prev->zakat_sen)),
+            ],
+        ];
+
+        foreach ($components as [$label, $delta]) {
+            if ($delta === 0) {
+                continue;
+            }
+            $sign = $delta > 0 ? '+' : '-';
+            $reasons[] = "{$label} {$sign}".MoneyHelper::formatCents(abs($delta));
+        }
+
+        return $reasons;
     }
 }

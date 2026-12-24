@@ -23,6 +23,13 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int $year
  * @property int $month
  * @property PayrollRunType $run_type
+ * @property bool $include_overtime
+ * @property bool $include_claims
+ * @property bool $include_unpaid_leave
+ * @property bool $include_recurring_deductions
+ * @property string|null $prorate_method_override
+ * @property list<int>|null $selected_department_ids
+ * @property list<int>|null $excluded_employment_ids
  * @property string $period_label
  * @property Carbon $pay_date
  * @property PayrollStatus $status
@@ -38,6 +45,9 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int|null $approved_by
  * @property Carbon|null $approved_at
  * @property Carbon|null $locked_at
+ * @property string|null $unlock_reason
+ * @property Carbon|null $unlocked_at
+ * @property int|null $unlocked_by
  */
 class PayrollRun extends Model
 {
@@ -51,6 +61,13 @@ class PayrollRun extends Model
         'year',
         'month',
         'run_type',
+        'include_overtime',
+        'include_claims',
+        'include_unpaid_leave',
+        'include_recurring_deductions',
+        'prorate_method_override',
+        'selected_department_ids',
+        'excluded_employment_ids',
         'period_label',
         'pay_date',
         'status',
@@ -66,6 +83,9 @@ class PayrollRun extends Model
         'approved_by',
         'approved_at',
         'locked_at',
+        'unlock_reason',
+        'unlocked_at',
+        'unlocked_by',
         'created_by',
         'updated_by',
     ];
@@ -79,6 +99,12 @@ class PayrollRun extends Model
             'year' => 'integer',
             'month' => 'integer',
             'run_type' => PayrollRunType::class,
+            'include_overtime' => 'boolean',
+            'include_claims' => 'boolean',
+            'include_unpaid_leave' => 'boolean',
+            'include_recurring_deductions' => 'boolean',
+            'selected_department_ids' => 'array',
+            'excluded_employment_ids' => 'array',
             'pay_date' => 'date',
             'status' => PayrollStatus::class,
             'total_employees' => 'integer',
@@ -89,6 +115,7 @@ class PayrollRun extends Model
             'computed_at' => 'datetime',
             'approved_at' => 'datetime',
             'locked_at' => 'datetime',
+            'unlocked_at' => 'datetime',
         ];
     }
 
@@ -146,6 +173,30 @@ class PayrollRun extends Model
     public function adjustments(): HasMany
     {
         return $this->hasMany(PayrollAdjustment::class);
+    }
+
+    /**
+     * @return HasMany<PayrollRunOverride, $this>
+     */
+    public function overrides(): HasMany
+    {
+        return $this->hasMany(PayrollRunOverride::class);
+    }
+
+    /**
+     * @return HasMany<PayrollRunLoanOverride, $this>
+     */
+    public function loanOverrides(): HasMany
+    {
+        return $this->hasMany(PayrollRunLoanOverride::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function unlocker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'unlocked_by');
     }
 
     /**

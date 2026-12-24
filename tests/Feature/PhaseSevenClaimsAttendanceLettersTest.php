@@ -512,7 +512,7 @@ it('resolves and displays check-in and check-out location names on attendance lo
         'early_leave_minutes' => 0,
     ]);
 
-    $this->actingAs($staffUser)->get("/admin/{$besut->code}/my-attendance")
+    $this->actingAs($staffUser)->get("/admin/{$besut->code}/my-attendance?month=11&year=2027")
         ->assertOk()
         ->assertSee('Pejabat PPK Besut, Jalan Besar Jerteh, Jerteh, Terengganu')
         ->assertDontSee('5.73510, 102.49510');

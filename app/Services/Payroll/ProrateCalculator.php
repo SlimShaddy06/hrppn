@@ -28,8 +28,9 @@ class ProrateCalculator
         CarbonInterface $periodStart,
         CarbonInterface $periodEnd,
         ?ProrateMethod $methodOverride = null,
+        ?int $basicSalaryOverrideSen = null,
     ): array {
-        $basicSen = (int) $employment->current_basic_salary_sen;
+        $basicSen = $basicSalaryOverrideSen ?? (int) $employment->current_basic_salary_sen;
         $start = CarbonImmutable::instance($periodStart)->startOfDay();
         $end = CarbonImmutable::instance($periodEnd)->startOfDay();
 

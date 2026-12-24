@@ -68,18 +68,30 @@
                                 <th class="py-1.5 pr-3">{{ __('hrppn.relations.payroll_items.employee_name') }}</th>
                                 <th class="py-1.5 pr-3 text-right">{{ __('hrppn.resources.payroll_run.variance.previous_net') }}</th>
                                 <th class="py-1.5 pr-3 text-right">{{ __('hrppn.resources.payroll_run.variance.current_net') }}</th>
-                                <th class="py-1.5 text-right">{{ __('hrppn.resources.payroll_run.variance.difference') }}</th>
+                                <th class="py-1.5 pr-3 text-right">{{ __('hrppn.resources.payroll_run.variance.difference') }}</th>
+                                <th class="py-1.5">{{ __('hrppn.resources.payroll_run.variance.reasons') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach ($variance['changed_items'] as $row)
-                                <tr class="border-b dark:border-gray-800">
-                                    <td class="py-1.5 pr-3">{{ $row['staff_no'] }}</td>
+                                <tr class="border-b align-top dark:border-gray-800">
+                                    <td class="py-1.5 pr-3 font-medium">{{ $row['staff_no'] }}</td>
                                     <td class="py-1.5 pr-3">{{ $row['employee_name'] }}</td>
-                                    <td class="py-1.5 pr-3 text-right">{{ \App\Support\MoneyHelper::formatCents($row['previous_net_sen']) }}</td>
-                                    <td class="py-1.5 pr-3 text-right">{{ \App\Support\MoneyHelper::formatCents($row['current_net_sen']) }}</td>
-                                    <td class="py-1.5 text-right font-semibold {{ $row['diff_sen'] >= 0 ? 'text-emerald-600' : 'text-rose-600' }}">
+                                    <td class="py-1.5 pr-3 text-right whitespace-nowrap">{{ \App\Support\MoneyHelper::formatCents($row['previous_net_sen']) }}</td>
+                                    <td class="py-1.5 pr-3 text-right whitespace-nowrap">{{ \App\Support\MoneyHelper::formatCents($row['current_net_sen']) }}</td>
+                                    <td class="py-1.5 pr-3 text-right whitespace-nowrap font-semibold {{ $row['diff_sen'] >= 0 ? 'text-emerald-600' : 'text-rose-600' }}">
                                         {{ ($row['diff_sen'] >= 0 ? '+' : '-').\App\Support\MoneyHelper::formatCents(abs($row['diff_sen'])) }}
+                                    </td>
+                                    <td class="py-1.5">
+                                        @if (! empty($row['reasons']))
+                                            <div class="flex flex-wrap gap-1">
+                                                @foreach ($row['reasons'] as $reason)
+                                                    <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-300">{{ $reason }}</span>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            -
+                                        @endif
                                     </td>
                                 </tr>
                             @endforeach

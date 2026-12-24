@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\AttendanceLogs;
 
+use App\Enums\AttendanceNoteCategory;
 use App\Enums\AttendanceStatus;
 use App\Enums\SystemRole;
 use App\Filament\Resources\AttendanceLogs\Pages\ListAttendanceLogs;
@@ -197,6 +198,28 @@ class AttendanceLogResource extends Resource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
 
+                TextColumn::make('notes')
+                    ->label(__('hrppn.my_attendance.remarks_column'))
+                    ->size(TextSize::ExtraSmall)
+                    ->state(function (AttendanceLog $record): string {
+                        $parts = [];
+                        if ($record->note_category !== null) {
+                            $parts[] = $record->note_category->getLabel();
+                        }
+                        if ($record->destination !== null && $record->destination !== '') {
+                            $parts[] = '→ '.$record->destination;
+                        }
+                        if ($record->notes !== null && $record->notes !== '') {
+                            $parts[] = $record->notes;
+                        }
+
+                        return $parts !== [] ? implode(' | ', $parts) : '-';
+                    })
+                    ->wrap()
+                    ->searchable(['destination', 'notes'])
+                    ->extraHeaderAttributes($compactHeader)
+                    ->extraCellAttributes($compactCell),
+
                 IconColumn::make('is_within_geofence')
                     ->label(__('hrppn.resources.attendance_log.fields.geofence'))
                     ->boolean()
@@ -268,6 +291,10 @@ class AttendanceLogResource extends Resource
                 SelectFilter::make('status')
                     ->label(__('hrppn.resources.attendance_log.fields.status'))
                     ->options(AttendanceStatus::options()),
+
+                SelectFilter::make('note_category')
+                    ->label(__('hrppn.my_attendance.note_category'))
+                    ->options(AttendanceNoteCategory::options()),
             ])
             ->recordActions([
                 DeleteAction::make()

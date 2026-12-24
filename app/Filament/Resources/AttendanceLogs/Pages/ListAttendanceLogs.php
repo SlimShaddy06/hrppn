@@ -330,6 +330,9 @@ class ListAttendanceLogs extends ListRecords
                     $departmentName,
                     $clockInLocation,
                     $clockOutLocation,
+                    $log?->note_category?->getLabel(),
+                    $log?->destination,
+                    $log?->notes,
                 ])));
                 if (! str_contains($haystack, $searchNeedle)) {
                     continue;
@@ -385,6 +388,10 @@ class ListAttendanceLogs extends ListRecords
                 'status_label' => $statusLabel,
                 'status_color' => $statusColor,
                 'status_sub' => $statusSub,
+                'note_category_label' => $log?->note_category?->getLabel(),
+                'note_category_color' => $log?->note_category?->getColor(),
+                'destination' => $log?->destination,
+                'notes' => $log?->notes,
                 'status_priority' => $statusPriority,
                 'can_delete' => $canDelete && $log !== null && Gate::allows('delete', $log),
             ];

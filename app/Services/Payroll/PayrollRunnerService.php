@@ -8,10 +8,12 @@ use App\Enums\CalculationType;
 use App\Enums\ClaimStatus;
 use App\Enums\EmploymentStatus;
 use App\Enums\LeaveStatus;
+use App\Enums\LoanOverrideAction;
 use App\Enums\OvertimeStatus;
 use App\Enums\PayrollLineType;
 use App\Enums\PayrollRunType;
 use App\Enums\PayrollStatus;
+use App\Enums\ProrateMethod;
 use App\Enums\Tp1Status;
 use App\Jobs\ComputePayrollRunJob;
 use App\Models\AllowanceType;
@@ -26,6 +28,9 @@ use App\Models\PayrollAdjustment;
 use App\Models\PayrollItem;
 use App\Models\PayrollItemLine;
 use App\Models\PayrollRun;
+use App\Models\PayrollRunLoanOverride;
+use App\Models\PayrollRunOverride;
+use App\Models\SalaryHistory;
 use App\Models\Tp1Declaration;
 use App\Models\User;
 use App\Services\Leave\LeaveDayCalculator;
@@ -84,37 +89,148 @@ class PayrollRunnerService
                 $runType = $run->run_type ?? PayrollRunType::Regular;
                 $employments = $this->resolveTargetEmployments($run, $runType, $periodStart, $periodEnd);
 
-                $totalGross = 0;
-                $totalDeductions = 0;
-                $totalNet = 0;
-                $totalEmployer = 0;
+                /** @var \Illuminate\Support\Collection<int, PayrollRunOverride> $overrides */
+                $overrides = PayrollRunOverride::query()
+                    ->withoutGlobalScope('branch')
+                    ->where('payroll_run_id', $run->getKey())
+                    ->get()
+                    ->keyBy('employment_id');
+
+                /** @var \Illuminate\Support\Collection<int, PayrollRunLoanOverride> $loanOverrides */
+                $loanOverrides = PayrollRunLoanOverride::query()
+                    ->withoutGlobalScope('branch')
+                    ->where('payroll_run_id', $run->getKey())
+                    ->get()
+                    ->keyBy('employee_deduction_id');
 
                 foreach ($employments as $employment) {
-                    $result = $this->computeEmployeeItem($run, $runType, $employment, $periodStart, $periodEnd, $minimumWageSen);
-                    if ($result === null) {
+                    $override = $overrides->get($employment->getKey());
+                    if ($override !== null && $override->is_excluded) {
                         continue;
                     }
 
-                    $totalGross += $result->gross_salary_sen;
-                    $totalDeductions += $result->total_deductions_sen;
-                    $totalNet += $result->net_salary_sen;
-                    $totalEmployer += $result->total_employer_cost_sen;
+                    $this->computeEmployeeItem(
+                        run: $run,
+                        runType: $runType,
+                        employment: $employment,
+                        periodStart: $periodStart,
+                        periodEnd: $periodEnd,
+                        minimumWageSen: $minimumWageSen,
+                        override: $override,
+                        loanOverrides: $loanOverrides,
+                    );
                 }
 
-                $run->update([
-                    'status' => PayrollStatus::Computed,
-                    'total_employees' => $run->items()->count(),
-                    'total_gross_sen' => $totalGross,
-                    'total_deductions_sen' => $totalDeductions,
-                    'total_net_sen' => $totalNet,
-                    'total_employer_contributions_sen' => $totalEmployer,
-                    'computed_at' => now(),
-                    'computed_by' => $actorId,
-                ]);
-
-                return $run->fresh() ?? $run;
+                return $this->refreshRunTotals($run, $actorId);
             });
         });
+    }
+
+    /**
+     * Recompute a single employee's payroll item inside an unlocked run and update run totals.
+     */
+    public function computeSingleEmployee(PayrollRun $run, int $employmentId, ?int $actorId = null): ?PayrollItem
+    {
+        if ($run->isLocked()) {
+            throw new LogicException(__('hrppn.errors.payroll_locked'));
+        }
+
+        $periodStart = CarbonImmutable::create($run->year, $run->month, 1)->startOfMonth();
+        $periodEnd = $periodStart->endOfMonth();
+        $minimumWageSen = (int) $this->settings->get('payroll', 'minimum_wage_sen', 170000, $run->branch_id);
+
+        return app(BranchContext::class)->withoutTenancy(function () use ($run, $employmentId, $periodStart, $periodEnd, $minimumWageSen, $actorId): ?PayrollItem {
+            return DB::transaction(function () use ($run, $employmentId, $periodStart, $periodEnd, $minimumWageSen, $actorId): ?PayrollItem {
+                PayrollItem::query()
+                    ->withoutGlobalScope('branch')
+                    ->where('payroll_run_id', $run->getKey())
+                    ->where('employment_id', $employmentId)
+                    ->delete();
+
+                $runType = $run->run_type ?? PayrollRunType::Regular;
+
+                /** @var PayrollRunOverride|null $override */
+                $override = PayrollRunOverride::query()
+                    ->withoutGlobalScope('branch')
+                    ->where('payroll_run_id', $run->getKey())
+                    ->where('employment_id', $employmentId)
+                    ->first();
+
+                $excludedJson = array_map('intval', $run->excluded_employment_ids ?? []);
+                if (in_array($employmentId, $excludedJson, true) || ($override !== null && $override->is_excluded)) {
+                    $this->refreshRunTotals($run, $actorId);
+
+                    return null;
+                }
+
+                /** @var Employment|null $employment */
+                $employment = Employment::query()
+                    ->withoutGlobalScope('branch')
+                    ->with([
+                        'branch',
+                        'employee.children',
+                        'department',
+                        'position',
+                        'employmentType',
+                        'allowances.allowanceType',
+                        'deductions.deductionType',
+                    ])
+                    ->where('branch_id', $run->branch_id)
+                    ->whereKey($employmentId)
+                    ->first();
+
+                if ($employment === null) {
+                    $this->refreshRunTotals($run, $actorId);
+
+                    return null;
+                }
+
+                /** @var \Illuminate\Support\Collection<int, PayrollRunLoanOverride> $loanOverrides */
+                $loanOverrides = PayrollRunLoanOverride::query()
+                    ->withoutGlobalScope('branch')
+                    ->where('payroll_run_id', $run->getKey())
+                    ->get()
+                    ->keyBy('employee_deduction_id');
+
+                $item = $this->computeEmployeeItem(
+                    run: $run,
+                    runType: $runType,
+                    employment: $employment,
+                    periodStart: $periodStart,
+                    periodEnd: $periodEnd,
+                    minimumWageSen: $minimumWageSen,
+                    override: $override,
+                    loanOverrides: $loanOverrides,
+                );
+
+                $this->refreshRunTotals($run, $actorId);
+
+                return $item;
+            });
+        });
+    }
+
+    protected function refreshRunTotals(PayrollRun $run, ?int $actorId = null): PayrollRun
+    {
+        $totals = PayrollItem::query()
+            ->withoutGlobalScope('branch')
+            ->where('payroll_run_id', $run->getKey())
+            ->toBase()
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(gross_salary_sen), 0) as gross, COALESCE(SUM(total_deductions_sen), 0) as ded, COALESCE(SUM(net_salary_sen), 0) as net, COALESCE(SUM(total_employer_cost_sen), 0) as emp')
+            ->first();
+
+        $run->update([
+            'status' => PayrollStatus::Computed,
+            'total_employees' => (int) ($totals->cnt ?? 0),
+            'total_gross_sen' => (int) ($totals->gross ?? 0),
+            'total_deductions_sen' => (int) ($totals->ded ?? 0),
+            'total_net_sen' => (int) ($totals->net ?? 0),
+            'total_employer_contributions_sen' => (int) ($totals->emp ?? 0),
+            'computed_at' => now(),
+            'computed_by' => $actorId ?? $run->computed_by,
+        ]);
+
+        return $run->fresh() ?? $run;
     }
 
     public function approve(PayrollRun $run, User $approver): PayrollRun
@@ -163,6 +279,133 @@ class PayrollRunnerService
     }
 
     /**
+     * Safely reopen an Approved or Locked run back to Computed status,
+     * reversing loan settlements and unbinding OT/claims if it was Locked.
+     */
+    public function reopen(PayrollRun $run, User $actor, string $reason): PayrollRun
+    {
+        $trimmedReason = trim($reason);
+        if ($trimmedReason === '') {
+            throw new LogicException('Sebab buka semula gaji wajib diisi.');
+        }
+
+        if (! in_array($run->status, [PayrollStatus::Approved, PayrollStatus::Locked], true)) {
+            return $run;
+        }
+
+        return app(BranchContext::class)->withoutTenancy(function () use ($run, $actor, $trimmedReason): PayrollRun {
+            return DB::transaction(function () use ($run, $actor, $trimmedReason): PayrollRun {
+                if ($run->status === PayrollStatus::Locked) {
+                    $this->reverseLoanInstallments($run);
+
+                    OvertimeRequest::query()
+                        ->withoutGlobalScope('branch')
+                        ->where('payroll_run_id', $run->getKey())
+                        ->update(['payroll_run_id' => null]);
+
+                    Claim::query()
+                        ->withoutGlobalScope('branch')
+                        ->where('payroll_run_id', $run->getKey())
+                        ->update([
+                            'payroll_run_id' => null,
+                            'status' => ClaimStatus::Approved->value,
+                        ]);
+                }
+
+                $run->update([
+                    'status' => PayrollStatus::Computed,
+                    'approved_by' => null,
+                    'approved_at' => null,
+                    'locked_at' => null,
+                    'unlock_reason' => $trimmedReason,
+                    'unlocked_at' => now(),
+                    'unlocked_by' => $actor->getKey(),
+                ]);
+
+                return $run->fresh() ?? $run;
+            });
+        });
+    }
+
+    /**
+     * Clone one-off adjustments from the previous month's regular payroll run.
+     */
+    public function cloneAdjustmentsFromPrevious(PayrollRun $run): int
+    {
+        if ($run->isLocked()) {
+            throw new LogicException(__('hrppn.errors.payroll_locked'));
+        }
+
+        $prevYear = $run->month === 1 ? $run->year - 1 : $run->year;
+        $prevMonth = $run->month === 1 ? 12 : $run->month - 1;
+
+        return app(BranchContext::class)->withoutTenancy(function () use ($run, $prevYear, $prevMonth): int {
+            /** @var PayrollRun|null $prevRun */
+            $prevRun = PayrollRun::query()
+                ->withoutGlobalScope('branch')
+                ->where('branch_id', $run->branch_id)
+                ->where('run_type', PayrollRunType::Regular->value)
+                ->where('year', $prevYear)
+                ->where('month', $prevMonth)
+                ->orderByDesc('id')
+                ->first();
+
+            if ($prevRun === null) {
+                return 0;
+            }
+
+            /** @var Collection<int, PayrollAdjustment> $prevAdjustments */
+            $prevAdjustments = PayrollAdjustment::query()
+                ->withoutGlobalScope('branch')
+                ->where('payroll_run_id', $prevRun->getKey())
+                ->get();
+
+            $copied = 0;
+
+            foreach ($prevAdjustments as $adj) {
+                // Skip backdated arrears automatically — those shouldn't repeat next month
+                if (strtoupper($adj->code) === 'TUNGGAKAN') {
+                    continue;
+                }
+
+                $exists = PayrollAdjustment::query()
+                    ->withoutGlobalScope('branch')
+                    ->where('payroll_run_id', $run->getKey())
+                    ->where('employment_id', $adj->employment_id)
+                    ->where('code', $adj->code)
+                    ->where('label_ms', $adj->label_ms)
+                    ->exists();
+
+                if ($exists) {
+                    continue;
+                }
+
+                PayrollAdjustment::query()
+                    ->withoutGlobalScope('branch')
+                    ->create([
+                        'branch_id' => $run->branch_id,
+                        'payroll_run_id' => $run->getKey(),
+                        'employment_id' => $adj->employment_id,
+                        'type' => $adj->type,
+                        'code' => $adj->code,
+                        'label_ms' => $adj->label_ms,
+                        'label_en' => $adj->label_en,
+                        'amount_sen' => $adj->amount_sen,
+                        'is_epf_applicable' => $adj->is_epf_applicable,
+                        'is_socso_applicable' => $adj->is_socso_applicable,
+                        'is_eis_applicable' => $adj->is_eis_applicable,
+                        'is_pcb_applicable' => $adj->is_pcb_applicable,
+                        'notes' => $adj->notes,
+                    ]);
+
+                $copied++;
+            }
+
+            return $copied;
+        });
+    }
+
+    /**
      * @return Collection<int, Employment>
      */
     protected function resolveTargetEmployments(
@@ -185,6 +428,11 @@ class PayrollRunnerService
             ->where('branch_id', $run->branch_id)
             ->where('is_archived', false)
             ->orderBy('staff_no');
+
+        $excludedIds = array_values(array_filter(array_map('intval', $run->excluded_employment_ids ?? [])));
+        if ($excludedIds !== []) {
+            $baseQuery->whereNotIn('id', $excludedIds);
+        }
 
         if (in_array($runType, [PayrollRunType::Bonus, PayrollRunType::Arrears], true)) {
             $employmentIds = PayrollAdjustment::query()
@@ -214,6 +462,11 @@ class PayrollRunnerService
                 ->get();
         }
 
+        $selectedDeptIds = array_values(array_filter(array_map('intval', $run->selected_department_ids ?? [])));
+        if ($selectedDeptIds !== []) {
+            $baseQuery->whereIn('department_id', $selectedDeptIds);
+        }
+
         // Regular monthly run: active staff joined <= periodEnd, or terminated within periodStart..periodEnd
         return $baseQuery
             ->whereDate('joined_at', '<=', $periodEnd->toDateString())
@@ -227,6 +480,9 @@ class PayrollRunnerService
             ->get();
     }
 
+    /**
+     * @param  \Illuminate\Support\Collection<int, PayrollRunLoanOverride>  $loanOverrides
+     */
     protected function computeEmployeeItem(
         PayrollRun $run,
         PayrollRunType $runType,
@@ -234,8 +490,13 @@ class PayrollRunnerService
         CarbonImmutable $periodStart,
         CarbonImmutable $periodEnd,
         int $minimumWageSen,
+        ?PayrollRunOverride $override,
+        \Illuminate\Support\Collection $loanOverrides,
     ): ?PayrollItem {
         $isRegularOrFinal = in_array($runType, [PayrollRunType::Regular, PayrollRunType::FinalPay], true);
+        $prorateMethodOverride = $run->prorate_method_override !== null
+            ? ProrateMethod::tryFrom($run->prorate_method_override)
+            : null;
 
         $basicSen = 0;
         $prorateRatio = 1.0;
@@ -246,15 +507,22 @@ class PayrollRunnerService
         $eisWageSen = 0;
         $pcbWageSen = 0;
 
-        /** @var list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int}> $lines */
+        /** @var list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int, employee_deduction_id?: int|null}> $lines */
         $lines = [];
-        /** @var list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int}> $deductionLines */
+        /** @var list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int, employee_deduction_id?: int|null}> $deductionLines */
         $deductionLines = [];
 
         if ($isRegularOrFinal) {
-            $prorate = $this->prorateCalculator->calculate($employment, $periodStart, $periodEnd);
-            $basicSen = $prorate['amount_sen'];
-            $prorateRatio = $prorate['ratio'];
+            $basicResult = $this->resolveBasicSalaryForPeriod(
+                employment: $employment,
+                periodStart: $periodStart,
+                periodEnd: $periodEnd,
+                methodOverride: $prorateMethodOverride,
+                override: $override,
+            );
+
+            $basicSen = $basicResult['amount_sen'];
+            $prorateRatio = $basicResult['ratio'];
 
             $epfWageSen = $basicSen;
             $socsoWageSen = $basicSen;
@@ -264,12 +532,8 @@ class PayrollRunnerService
             $lines[] = [
                 'type' => PayrollLineType::Earning,
                 'code' => 'BASIC',
-                'label_ms' => $prorate['is_prorated']
-                    ? "Gaji Pokok (Pro-rata {$prorate['active_units']}/{$prorate['total_units']})"
-                    : 'Gaji Pokok',
-                'label_en' => $prorate['is_prorated']
-                    ? "Basic Salary (Pro-rated {$prorate['active_units']}/{$prorate['total_units']})"
-                    : 'Basic Salary',
+                'label_ms' => $basicResult['label_ms'],
+                'label_en' => $basicResult['label_en'],
                 'amount_sen' => $basicSen,
             ];
 
@@ -286,18 +550,22 @@ class PayrollRunnerService
                     $pcbWageSen,
                 );
 
-                $allowancesSen += $this->appendApprovedClaims($employment, $run, $lines);
+                if ($run->include_claims ?? true) {
+                    $allowancesSen += $this->appendApprovedClaims($employment, $run, $lines);
+                }
             }
 
-            $overtimeSen = $this->appendOvertime(
-                $employment,
-                $periodStart,
-                $periodEnd,
-                $lines,
-                $socsoWageSen,
-                $eisWageSen,
-                $pcbWageSen,
-            );
+            if ($run->include_overtime ?? true) {
+                $overtimeSen = $this->appendOvertime(
+                    $employment,
+                    $periodStart,
+                    $periodEnd,
+                    $lines,
+                    $socsoWageSen,
+                    $eisWageSen,
+                    $pcbWageSen,
+                );
+            }
         }
 
         $otherDeductionsSen = 0;
@@ -322,8 +590,8 @@ class PayrollRunnerService
             return null;
         }
 
-        if ($isRegularOrFinal) {
-            $unpaidLeaveSen = $this->calculateUnpaidLeaveDeduction($employment, $basicSen, $periodStart, $periodEnd);
+        if ($isRegularOrFinal && ($run->include_unpaid_leave ?? true)) {
+            $unpaidLeaveSen = $this->calculateUnpaidLeaveDeduction($employment, $basicSen, $periodStart, $periodEnd, $override);
             if ($unpaidLeaveSen['amount_sen'] > 0) {
                 $deduct = $unpaidLeaveSen['amount_sen'];
                 $epfWageSen = max(0, $epfWageSen - $deduct);
@@ -331,11 +599,13 @@ class PayrollRunnerService
                 $eisWageSen = max(0, $eisWageSen - $deduct);
                 $pcbWageSen = max(0, $pcbWageSen - $deduct);
                 $otherDeductionsSen += $deduct;
+                $labelSuffix = $unpaidLeaveSen['is_override'] ? ' [Ubah]' : '';
+                $labelSuffixEn = $unpaidLeaveSen['is_override'] ? ' [Override]' : '';
                 $deductionLines[] = [
                     'type' => PayrollLineType::Deduction,
                     'code' => 'UNPAID_LEAVE',
-                    'label_ms' => "Potongan Cuti Tanpa Gaji ({$unpaidLeaveSen['days']} hari)",
-                    'label_en' => "Unpaid Leave Deduction ({$unpaidLeaveSen['days']} days)",
+                    'label_ms' => "Potongan Cuti Tanpa Gaji ({$unpaidLeaveSen['days']} hari){$labelSuffix}",
+                    'label_en' => "Unpaid Leave Deduction ({$unpaidLeaveSen['days']} days){$labelSuffixEn}",
                     'amount_sen' => $deduct,
                 ];
             }
@@ -349,7 +619,7 @@ class PayrollRunnerService
             ? (int) $employment->employee->zakat_amount_sen
             : 0;
 
-        if ($runType === PayrollRunType::Regular) {
+        if ($runType === PayrollRunType::Regular && ($run->include_recurring_deductions ?? true)) {
             $this->appendRecurringDeductions(
                 $employment,
                 $basicSen,
@@ -358,6 +628,7 @@ class PayrollRunnerService
                 $deductionLines,
                 $otherDeductionsSen,
                 $pcbReducibleSen,
+                $loanOverrides,
             );
         }
 
@@ -382,9 +653,12 @@ class PayrollRunnerService
         $empNetSen = max(0, $grossSen - $empTotalDeductions);
         $empEmployerCost = $epf['employer_sen'] + $socso['employer_sen'] + $eis['employer_sen'];
 
+        $effectiveBasicForMinWage = $override !== null && $override->override_basic_salary_sen !== null
+            ? $override->override_basic_salary_sen
+            : $employment->current_basic_salary_sen;
         $hasMinWageWarning = $runType === PayrollRunType::Regular
             && $minimumWageSen > 0
-            && $employment->current_basic_salary_sen < $minimumWageSen;
+            && $effectiveBasicForMinWage < $minimumWageSen;
 
         /** @var PayrollItem $item */
         $item = PayrollItem::query()->create([
@@ -421,11 +695,13 @@ class PayrollRunnerService
             'total_employer_cost_sen' => $empEmployerCost,
             'has_minimum_wage_warning' => $hasMinWageWarning,
             'minimum_wage_sen' => $minimumWageSen,
+            'notes' => $override?->notes,
         ]);
 
         foreach ($lines as $idx => $line) {
             PayrollItemLine::query()->create([
                 'payroll_item_id' => $item->getKey(),
+                'employee_deduction_id' => $line['employee_deduction_id'] ?? null,
                 'type' => $line['type']->value,
                 'code' => $line['code'],
                 'label_ms' => $line['label_ms'],
@@ -439,7 +715,118 @@ class PayrollRunnerService
     }
 
     /**
-     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int}>  $lines
+     * Resolve basic salary considering:
+     * 1) Explicit per-run PayrollRunOverride
+     * 2) Mid-month SalaryHistory split (e.g. increment effective on the 16th)
+     * 3) Future-dated SalaryHistory (so future increments don't leak into an earlier month)
+     * 4) Standard prorated current_basic_salary_sen
+     *
+     * @return array{amount_sen: int, ratio: float, label_ms: string, label_en: string}
+     */
+    protected function resolveBasicSalaryForPeriod(
+        Employment $employment,
+        CarbonImmutable $periodStart,
+        CarbonImmutable $periodEnd,
+        ?ProrateMethod $methodOverride,
+        ?PayrollRunOverride $override,
+    ): array {
+        // 1. Explicit per-run override always wins
+        if ($override !== null && $override->override_basic_salary_sen !== null) {
+            $prorate = $this->prorateCalculator->calculate(
+                $employment,
+                $periodStart,
+                $periodEnd,
+                $methodOverride,
+                $override->override_basic_salary_sen,
+            );
+
+            return [
+                'amount_sen' => $prorate['amount_sen'],
+                'ratio' => $prorate['ratio'],
+                'label_ms' => $prorate['is_prorated']
+                    ? "Gaji Pokok Khas (Pro-rata {$prorate['active_units']}/{$prorate['total_units']})"
+                    : 'Gaji Pokok Khas (Ubah Bulan Ini)',
+                'label_en' => $prorate['is_prorated']
+                    ? "Basic Salary Override (Pro-rated {$prorate['active_units']}/{$prorate['total_units']})"
+                    : 'Basic Salary Override (This Run)',
+            ];
+        }
+
+        // 2. Check for future-dated salary history after periodEnd
+        /** @var SalaryHistory|null $futureChange */
+        $futureChange = SalaryHistory::query()
+            ->withoutGlobalScope('branch')
+            ->where('employment_id', $employment->getKey())
+            ->whereDate('effective_date', '>', $periodEnd->toDateString())
+            ->orderBy('effective_date')
+            ->orderBy('id')
+            ->first();
+
+        $effectiveBasicAsOfEnd = $futureChange !== null
+            ? (int) $futureChange->old_amount_sen
+            : (int) $employment->current_basic_salary_sen;
+
+        // 3. Check for mid-month salary change inside (periodStart < effective_date <= periodEnd)
+        /** @var SalaryHistory|null $midMonthChange */
+        $midMonthChange = SalaryHistory::query()
+            ->withoutGlobalScope('branch')
+            ->where('employment_id', $employment->getKey())
+            ->whereDate('effective_date', '>', $periodStart->toDateString())
+            ->whereDate('effective_date', '<=', $periodEnd->toDateString())
+            ->orderByDesc('effective_date')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($midMonthChange !== null && $midMonthChange->old_amount_sen > 0 && $midMonthChange->old_amount_sen !== $midMonthChange->new_amount_sen) {
+            $effStart = $employment->joined_at->gt($periodStart)
+                ? CarbonImmutable::instance($employment->joined_at)->startOfDay()
+                : $periodStart;
+            $effEnd = $employment->terminated_at !== null && $employment->terminated_at->lt($periodEnd)
+                ? CarbonImmutable::instance($employment->terminated_at)->startOfDay()
+                : $periodEnd;
+
+            $changeDate = CarbonImmutable::instance($midMonthChange->effective_date)->startOfDay();
+
+            if ($effStart->lt($changeDate) && $effEnd->gte($changeDate)) {
+                $totalDays = $periodStart->daysInMonth;
+                $oldDays = (int) $effStart->diffInDays($changeDate);
+                $newDays = (int) $changeDate->diffInDays($effEnd) + 1;
+
+                $oldPart = (int) round(($midMonthChange->old_amount_sen * $oldDays) / $totalDays);
+                $newPart = (int) round(($effectiveBasicAsOfEnd * $newDays) / $totalDays);
+
+                return [
+                    'amount_sen' => max(0, $oldPart + $newPart),
+                    'ratio' => round(min(1.0, ($oldDays + $newDays) / max(1, $totalDays)), 4),
+                    'label_ms' => "Gaji Pokok (Split {$oldDays}h lama / {$newDays}h baharu)",
+                    'label_en' => "Basic Salary (Split {$oldDays}d old / {$newDays}d new)",
+                ];
+            }
+        }
+
+        // 4. Standard prorated calculation using effective salary as of periodEnd
+        $prorate = $this->prorateCalculator->calculate(
+            $employment,
+            $periodStart,
+            $periodEnd,
+            $methodOverride,
+            $effectiveBasicAsOfEnd,
+        );
+
+        return [
+            'amount_sen' => $prorate['amount_sen'],
+            'ratio' => $prorate['ratio'],
+            'label_ms' => $prorate['is_prorated']
+                ? "Gaji Pokok (Pro-rata {$prorate['active_units']}/{$prorate['total_units']})"
+                : 'Gaji Pokok',
+            'label_en' => $prorate['is_prorated']
+                ? "Basic Salary (Pro-rated {$prorate['active_units']}/{$prorate['total_units']})"
+                : 'Basic Salary',
+        ];
+    }
+
+    /**
+     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int, employee_deduction_id?: int|null}>  $lines
      */
     protected function appendAllowances(
         Employment $employment,
@@ -506,7 +893,7 @@ class PayrollRunnerService
     }
 
     /**
-     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int}>  $lines
+     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int, employee_deduction_id?: int|null}>  $lines
      */
     protected function appendOvertime(
         Employment $employment,
@@ -550,8 +937,8 @@ class PayrollRunnerService
     }
 
     /**
-     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int}>  $lines
-     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int}>  $deductionLines
+     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int, employee_deduction_id?: int|null}>  $lines
+     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int, employee_deduction_id?: int|null}>  $deductionLines
      */
     protected function appendRunAdjustments(
         PayrollRun $run,
@@ -619,52 +1006,61 @@ class PayrollRunnerService
     }
 
     /**
-     * @return array{days: float, amount_sen: int}
+     * @return array{days: float, amount_sen: int, is_override: bool}
      */
     protected function calculateUnpaidLeaveDeduction(
         Employment $employment,
         int $basicSen,
         CarbonImmutable $periodStart,
         CarbonImmutable $periodEnd,
+        ?PayrollRunOverride $override,
     ): array {
-        $unpaidDays = 0.0;
-        /** @var list<LeaveApplication> $unpaidApps */
-        $unpaidApps = LeaveApplication::query()
-            ->withoutGlobalScope('branch')
-            ->with('leaveType')
-            ->where('employment_id', $employment->getKey())
-            ->where('status', LeaveStatus::Approved->value)
-            ->whereHas('leaveType', fn ($q) => $q->where('is_paid', false))
-            ->whereDate('start_date', '<=', $periodEnd->toDateString())
-            ->whereDate('end_date', '>=', $periodStart->toDateString())
-            ->get()
-            ->all();
+        $isOverride = false;
 
-        foreach ($unpaidApps as $unpaidApp) {
-            $overlapStart = $unpaidApp->start_date->gt($periodStart) ? $unpaidApp->start_date : $periodStart;
-            $overlapEnd = $unpaidApp->end_date->lt($periodEnd) ? $unpaidApp->end_date : $periodEnd;
+        if ($override !== null && $override->override_unpaid_leave_days !== null) {
+            $unpaidDays = max(0.0, (float) $override->override_unpaid_leave_days);
+            $isOverride = true;
+        } else {
+            $unpaidDays = 0.0;
+            /** @var list<LeaveApplication> $unpaidApps */
+            $unpaidApps = LeaveApplication::query()
+                ->withoutGlobalScope('branch')
+                ->with('leaveType')
+                ->where('employment_id', $employment->getKey())
+                ->where('status', LeaveStatus::Approved->value)
+                ->whereHas('leaveType', fn ($q) => $q->where('is_paid', false))
+                ->whereDate('start_date', '<=', $periodEnd->toDateString())
+                ->whereDate('end_date', '>=', $periodStart->toDateString())
+                ->get()
+                ->all();
 
-            $unpaidDays += $this->leaveDayCalculator->calculateDays(
-                $employment->branch,
-                $unpaidApp->leaveType,
-                $overlapStart,
-                $overlapEnd,
-                $unpaidApp->is_half_day && $unpaidApp->start_date->isSameDay($unpaidApp->end_date),
-            );
+            foreach ($unpaidApps as $unpaidApp) {
+                $overlapStart = $unpaidApp->start_date->gt($periodStart) ? $unpaidApp->start_date : $periodStart;
+                $overlapEnd = $unpaidApp->end_date->lt($periodEnd) ? $unpaidApp->end_date : $periodEnd;
+
+                $unpaidDays += $this->leaveDayCalculator->calculateDays(
+                    $employment->branch,
+                    $unpaidApp->leaveType,
+                    $overlapStart,
+                    $overlapEnd,
+                    $unpaidApp->is_half_day && $unpaidApp->start_date->isSameDay($unpaidApp->end_date),
+                );
+            }
         }
 
         if ($unpaidDays <= 0 || $basicSen <= 0) {
-            return ['days' => 0.0, 'amount_sen' => 0];
+            return ['days' => 0.0, 'amount_sen' => 0, 'is_override' => $isOverride];
         }
 
         $workingDaysInMonth = max(1, $this->leaveDayCalculator->countWorkingDays($employment->branch, $periodStart, $periodEnd));
         $amountSen = (int) round(($basicSen * min($unpaidDays, (float) $workingDaysInMonth)) / $workingDaysInMonth);
 
-        return ['days' => $unpaidDays, 'amount_sen' => max(0, $amountSen)];
+        return ['days' => $unpaidDays, 'amount_sen' => max(0, $amountSen), 'is_override' => $isOverride];
     }
 
     /**
-     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int}>  $deductionLines
+     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int, employee_deduction_id?: int|null}>  $deductionLines
+     * @param  \Illuminate\Support\Collection<int, PayrollRunLoanOverride>  $loanOverrides
      */
     protected function appendRecurringDeductions(
         Employment $employment,
@@ -674,6 +1070,7 @@ class PayrollRunnerService
         array &$deductionLines,
         int &$otherDeductionsSen,
         int &$pcbReducibleSen,
+        \Illuminate\Support\Collection $loanOverrides,
     ): void {
         /** @var EmployeeDeduction $deduction */
         foreach ($employment->deductions as $deduction) {
@@ -696,10 +1093,33 @@ class PayrollRunnerService
                     ? (int) round(($basicSen * $type->default_percent_bps) / 10000)
                     : $type->default_amount_sen);
 
-            if ($deduction->is_loan) {
-                if ($deduction->remaining_balance_sen <= 0) {
+            if ($deduction->is_loan && $deduction->remaining_balance_sen <= 0) {
+                continue;
+            }
+
+            $labelMs = $type->name_ms;
+            $labelEn = $type->name_en;
+
+            /** @var PayrollRunLoanOverride|null $loanOverride */
+            $loanOverride = $loanOverrides->get($deduction->getKey());
+
+            if ($loanOverride !== null) {
+                if ($loanOverride->action === LoanOverrideAction::Skip) {
                     continue;
                 }
+
+                if ($loanOverride->action === LoanOverrideAction::Settle && $deduction->is_loan) {
+                    $amountSen = $deduction->remaining_balance_sen;
+                    $labelMs .= ' (Selesai Penuh)';
+                    $labelEn .= ' (Full Settlement)';
+                } elseif ($loanOverride->action === LoanOverrideAction::Override && $loanOverride->override_amount_sen !== null) {
+                    $amountSen = $loanOverride->override_amount_sen;
+                    $labelMs .= ' (Ubah Bulan Ini)';
+                    $labelEn .= ' (Adjusted This Run)';
+                }
+            }
+
+            if ($deduction->is_loan) {
                 $amountSen = min($amountSen, $deduction->remaining_balance_sen);
             }
 
@@ -715,19 +1135,20 @@ class PayrollRunnerService
             $deductionLines[] = [
                 'type' => PayrollLineType::Deduction,
                 'code' => $type->code,
-                'label_ms' => $type->name_ms,
-                'label_en' => $type->name_en,
+                'label_ms' => $labelMs,
+                'label_en' => $labelEn,
                 'amount_sen' => $amountSen,
+                'employee_deduction_id' => (int) $deduction->getKey(),
             ];
         }
     }
 
     /**
-     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int}>  $lines
+     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int, employee_deduction_id?: int|null}>  $lines
      * @param  array{employee_sen: int, employer_sen: int}  $epf
      * @param  array{employee_sen: int, employer_sen: int}  $socso
      * @param  array{employee_sen: int, employer_sen: int}  $eis
-     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int}>  $deductionLines
+     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int, employee_deduction_id?: int|null}>  $deductionLines
      */
     protected function appendStatutoryLines(
         array &$lines,
@@ -773,45 +1194,35 @@ class PayrollRunnerService
             return;
         }
 
-        $periodStart = CarbonImmutable::create($run->year, $run->month, 1)->startOfMonth();
-        $periodEnd = $periodStart->endOfMonth();
-
         /** @var list<PayrollItem> $items */
         $items = $run->items()->with('lines')->get()->all();
 
         foreach ($items as $item) {
-            /** @var list<EmployeeDeduction> $loans */
-            $loans = EmployeeDeduction::query()
-                ->withoutGlobalScope('branch')
-                ->with('deductionType')
-                ->where('employment_id', $item->employment_id)
-                ->where('is_loan', true)
-                ->where('is_active', true)
-                ->where('remaining_balance_sen', '>', 0)
-                ->whereDate('effective_from', '<=', $periodEnd->toDateString())
-                ->where(function ($q) use ($periodStart): void {
-                    $q->whereNull('effective_to')
-                        ->orWhereDate('effective_to', '>=', $periodStart->toDateString());
-                })
-                ->get()
-                ->all();
+            $deductionLines = $item->lines->where('type', PayrollLineType::Deduction);
 
-            foreach ($loans as $loan) {
-                $code = $loan->deductionType?->code;
-                if ($code === null) {
+            foreach ($deductionLines as $line) {
+                if ($line->amount_sen <= 0) {
                     continue;
                 }
 
-                $deductedLine = $item->lines
-                    ->where('type', PayrollLineType::Deduction)
-                    ->where('code', $code)
-                    ->first();
+                /** @var EmployeeDeduction|null $loan */
+                $loan = null;
 
-                if ($deductedLine === null || $deductedLine->amount_sen <= 0) {
+                if ($line->employee_deduction_id !== null) {
+                    $loan = EmployeeDeduction::query()
+                        ->withoutGlobalScope('branch')
+                        ->whereKey($line->employee_deduction_id)
+                        ->where('is_loan', true)
+                        ->where('is_active', true)
+                        ->where('remaining_balance_sen', '>', 0)
+                        ->first();
+                }
+
+                if ($loan === null) {
                     continue;
                 }
 
-                $newBalance = max(0, $loan->remaining_balance_sen - $deductedLine->amount_sen);
+                $newBalance = max(0, $loan->remaining_balance_sen - $line->amount_sen);
                 $updates = ['remaining_balance_sen' => $newBalance];
 
                 if ($newBalance === 0) {
@@ -825,8 +1236,58 @@ class PayrollRunnerService
         }
     }
 
+    protected function reverseLoanInstallments(PayrollRun $run): void
+    {
+        if (($run->run_type ?? PayrollRunType::Regular) !== PayrollRunType::Regular) {
+            return;
+        }
+
+        /** @var list<PayrollItem> $items */
+        $items = $run->items()->with('lines')->get()->all();
+
+        foreach ($items as $item) {
+            $deductionLines = $item->lines
+                ->where('type', PayrollLineType::Deduction)
+                ->whereNotNull('employee_deduction_id');
+
+            foreach ($deductionLines as $line) {
+                if ($line->amount_sen <= 0) {
+                    continue;
+                }
+
+                /** @var EmployeeDeduction|null $loan */
+                $loan = EmployeeDeduction::query()
+                    ->withoutGlobalScope('branch')
+                    ->whereKey($line->employee_deduction_id)
+                    ->where('is_loan', true)
+                    ->first();
+
+                if ($loan === null) {
+                    continue;
+                }
+
+                $restoredBalance = $loan->total_loan_sen > 0
+                    ? min($loan->total_loan_sen, $loan->remaining_balance_sen + $line->amount_sen)
+                    : $loan->remaining_balance_sen + $line->amount_sen;
+
+                $updates = ['remaining_balance_sen' => $restoredBalance];
+                if (! $loan->is_active && $restoredBalance > 0 && $loan->loan_settled_at !== null) {
+                    $updates['is_active'] = true;
+                    $updates['loan_settled_at'] = null;
+                    $updates['effective_to'] = null;
+                }
+
+                $loan->update($updates);
+            }
+        }
+    }
+
     protected function bindOvertimeRequests(PayrollRun $run): void
     {
+        if (! ($run->include_overtime ?? true)) {
+            return;
+        }
+
         if (! in_array($run->run_type ?? PayrollRunType::Regular, [PayrollRunType::Regular, PayrollRunType::FinalPay], true)) {
             return;
         }
@@ -850,7 +1311,7 @@ class PayrollRunnerService
     }
 
     /**
-     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int}>  $lines
+     * @param  list<array{type: PayrollLineType, code: string, label_ms: string, label_en: string, amount_sen: int, employee_deduction_id?: int|null}>  $lines
      */
     protected function appendApprovedClaims(Employment $employment, PayrollRun $run, array &$lines): int
     {
@@ -887,6 +1348,10 @@ class PayrollRunnerService
 
     protected function bindApprovedClaims(PayrollRun $run): void
     {
+        if (! ($run->include_claims ?? true)) {
+            return;
+        }
+
         if (($run->run_type ?? PayrollRunType::Regular) !== PayrollRunType::Regular) {
             return;
         }

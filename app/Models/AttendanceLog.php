@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\AttendanceNoteCategory;
 use App\Enums\AttendanceStatus;
 use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\HasAuditColumns;
@@ -35,6 +36,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property AttendanceStatus $status
  * @property int $late_minutes
  * @property int $early_leave_minutes
+ * @property AttendanceNoteCategory|null $note_category
+ * @property string|null $destination
  * @property string|null $notes
  * @property-read Branch $branch
  * @property-read Employment $employment
@@ -68,6 +71,8 @@ class AttendanceLog extends Model
         'status',
         'late_minutes',
         'early_leave_minutes',
+        'note_category',
+        'destination',
         'notes',
         'created_by',
         'updated_by',
@@ -91,13 +96,14 @@ class AttendanceLog extends Model
             'status' => AttendanceStatus::class,
             'late_minutes' => 'integer',
             'early_leave_minutes' => 'integer',
+            'note_category' => AttendanceNoteCategory::class,
         ];
     }
 
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['work_date', 'clock_in_at', 'clock_out_at', 'status', 'late_minutes', 'early_leave_minutes'])
+            ->logOnly(['work_date', 'clock_in_at', 'clock_out_at', 'status', 'late_minutes', 'early_leave_minutes', 'note_category', 'destination', 'notes'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }

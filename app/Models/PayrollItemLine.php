@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * @property int $id
  * @property int $payroll_item_id
+ * @property int|null $employee_deduction_id
  * @property PayrollLineType $type
  * @property string $code
  * @property string $label_ms
@@ -25,6 +26,7 @@ class PayrollItemLine extends Model
      */
     protected $fillable = [
         'payroll_item_id',
+        'employee_deduction_id',
         'type',
         'code',
         'label_ms',
@@ -51,5 +53,13 @@ class PayrollItemLine extends Model
     public function payrollItem(): BelongsTo
     {
         return $this->belongsTo(PayrollItem::class);
+    }
+
+    /**
+     * @return BelongsTo<EmployeeDeduction, $this>
+     */
+    public function employeeDeduction(): BelongsTo
+    {
+        return $this->belongsTo(EmployeeDeduction::class);
     }
 }

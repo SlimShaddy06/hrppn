@@ -274,6 +274,21 @@
                                     <td class="px-3 py-2 align-top break-words">
                                         <div class="font-semibold text-slate-900 dark:text-white">{{ $row['full_name'] }}</div>
                                         <div class="text-[11px] text-slate-500 dark:text-slate-400">{{ $row['staff_no'] }}</div>
+                                        @if ($row['note_category_label'] || $row['destination'] || $row['notes'])
+                                            <div class="mt-1 space-y-0.5 rounded-md border border-slate-200/80 bg-slate-50 px-2 py-1 text-[10px] leading-snug dark:border-white/10 dark:bg-white/5">
+                                                <div class="flex flex-wrap items-center gap-1">
+                                                    @if ($row['note_category_label'])
+                                                        <span class="font-semibold text-slate-700 dark:text-slate-200">{{ $row['note_category_label'] }}</span>
+                                                    @endif
+                                                    @if ($row['destination'])
+                                                        <span class="text-slate-500 dark:text-slate-400">→ {{ $row['destination'] }}</span>
+                                                    @endif
+                                                </div>
+                                                @if ($row['notes'])
+                                                    <div class="text-slate-600 dark:text-slate-300">{{ $row['notes'] }}</div>
+                                                @endif
+                                            </div>
+                                        @endif
                                     </td>
                                     <td class="px-2.5 py-2 align-top text-slate-600 break-words dark:text-slate-300">
                                         {{ $row['department'] }}
