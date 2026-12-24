@@ -529,7 +529,7 @@ it('lets HR admin record staff leave or replacement days using date pickers and 
     expect($nextYearEnt->fresh()?->entitled_days)->toBe(18.0);
 });
 
-it('shows only annual leave and remaining balance when applying, unless admin assigns another leave type to that user', function (): void {
+it('shows standard entitled leave types and hides unearned zero-quota replacement leave until admin assigns or adjusts balance', function (): void {
     /** @var Branch $besut */
     $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
     /** @var User $besutAdmin */
@@ -548,8 +548,8 @@ it('shows only annual leave and remaining balance when applying, unless admin as
     $annual = LeaveType::query()->where('code', 'AL')->firstOrFail();
     /** @var LeaveType $medical */
     $medical = LeaveType::query()->where('code', 'MC')->firstOrFail();
-    /** @var LeaveType $hospital */
-    $hospital = LeaveType::query()->where('code', 'HL')->firstOrFail();
+    /** @var LeaveType $emergency */
+    $emergency = LeaveType::query()->where('code', 'EL')->firstOrFail();
     /** @var LeaveType $replacement */
     $replacement = LeaveType::query()->where('code', 'RL')->firstOrFail();
 
@@ -563,7 +563,7 @@ it('shows only annual leave and remaining balance when applying, unless admin as
 
     $expectedAlBalance = number_format($alEntitlement->available_days, 1);
 
-    // 1. Staff opens /my-leaves and /my-leaves/create: sees ONLY Annual Leave + remaining balance
+    // 1. Staff opens /my-leaves and /my-leaves/create: sees standard entitled leaves (AL, MC, EL), NOT unearned 0-day RL
     $this->actingAs($staffUser);
     Filament::setCurrentPanel(Filament::getPanel('admin'));
     Filament::setTenant($besut);
@@ -575,31 +575,32 @@ it('shows only annual leave and remaining balance when applying, unless admin as
         ->assertSee('Cuti Tahunan')
         ->assertSee($expectedAlBalance)
         ->assertDontSee('Cuti Sakit')
-        ->assertDontSee('Cuti Hospitalisasi')
-        ->assertDontSee('Cuti Kecemasan');
+        ->assertDontSee('Cuti Kecemasan')
+        ->assertDontSee('Cuti Gantian');
 
     $this->get("/admin/{$besut->code}/my-leaves/create")
         ->assertOk()
         ->assertSee('Cuti Tahunan')
+        ->assertSee('Cuti Sakit')
         ->assertSee("Baki: {$expectedAlBalance} hari")
-        ->assertDontSee('Cuti Sakit')
-        ->assertDontSee('Cuti Hospitalisasi');
+        ->assertDontSee('Cuti Gantian');
 
     $visibleTypes = MyLeaveResource::getVisibleEntitlements($employment, $year)->pluck('leave_type_id')->all();
-    expect($visibleTypes)->toBe([$annual->getKey()]);
+    expect($visibleTypes)->toContain($annual->getKey(), $medical->getKey(), $emergency->getKey());
+    expect($visibleTypes)->not->toContain($replacement->getKey());
 
-    // Unassigned leave type cannot be submitted via CreateMyLeave
+    // Unassigned leave type (RL) cannot be submitted via CreateMyLeave
     Livewire::test(CreateMyLeave::class)
         ->fillForm([
-            'leave_type_id' => $medical->getKey(),
+            'leave_type_id' => $replacement->getKey(),
             'start_date' => "{$year}-06-06",
             'end_date' => "{$year}-06-06",
-            'reason' => 'Cuba mohon MC tanpa tetapan admin',
+            'reason' => 'Cuba mohon RL tanpa kelayakan admin',
         ])
         ->call('create')
         ->assertHasFormErrors(['leave_type_id']);
 
-    // 2. Admin sets Medical Leave (MC) for this specific user via create_manual, and adds Replacement Leave (RL)
+    // 2. Admin adjusts Medical Leave (MC) and grants Replacement Leave (RL) (+2.0 days), and can toggle EL off
     $this->actingAs($besutAdmin);
     app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
 
@@ -621,31 +622,35 @@ it('shows only annual leave and remaining balance when applying, unless admin as
 
     app(LeaveEntitlementService::class)->adjustBalance($rlEntitlement, 2.0, 'Cuti Gantian Program', $besutAdmin);
 
-    // 3. Staff now sees Annual Leave + assigned Medical Leave (12.0) + Replacement Leave (2.0), still NOT unassigned HL
+    LeaveEntitlement::query()
+        ->where('employment_id', $employment->getKey())
+        ->where('leave_type_id', $emergency->getKey())
+        ->where('year', $year)
+        ->update(['is_assigned' => false]);
+
+    // 3. Staff now sees AL + updated MC (12.0) + granted RL (2.0), while disabled EL is hidden
     $this->actingAs($staffUser);
     app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
 
     $this->get("/admin/{$besut->code}/my-leaves")
         ->assertOk()
         ->assertSee('Cuti Tahunan')
-        ->assertSee('Cuti Sakit')
-        ->assertSee('12.0')
-        ->assertSee('Cuti Gantian')
-        ->assertSee('2.0')
-        ->assertDontSee('Cuti Hospitalisasi');
+        ->assertDontSee('Cuti Sakit')
+        ->assertDontSee('Cuti Gantian')
+        ->assertDontSee('Cuti Kecemasan');
 
     $this->get("/admin/{$besut->code}/my-leaves/create")
         ->assertOk()
         ->assertSee('Cuti Tahunan')
         ->assertSee('Baki: 12.0 hari')
         ->assertSee('Baki: 2.0 hari')
-        ->assertDontSee('Cuti Hospitalisasi');
+        ->assertDontSee('Cuti Kecemasan');
 
     $visibleAfterAssign = MyLeaveResource::getVisibleEntitlements($employment, $year)->pluck('leave_type_id')->all();
     expect($visibleAfterAssign)->toContain($annual->getKey(), $medical->getKey(), $replacement->getKey());
-    expect($visibleAfterAssign)->not->toContain($hospital->getKey());
+    expect($visibleAfterAssign)->not->toContain($emergency->getKey());
 
-    // 4. ApplyTimeOff shows only AL + assigned half-day leave (RL) with balance (not MC which disallows half-day, nor unassigned EL)
+    // 4. ApplyTimeOff shows half-day leaves including RL (2.0) and excludes MC (disallows half-day) & disabled EL
     $this->get("/admin/{$besut->code}/apply-time-off")
         ->assertOk()
         ->assertSee('Cuti Tahunan')

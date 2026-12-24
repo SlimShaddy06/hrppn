@@ -141,6 +141,7 @@ class MyLeaveResource extends Resource
         };
 
         return $schema
+            ->columns(1)
             ->components([
                 View::make('filament.resources.my-leaves.partials.balance-cards')
                     ->viewData(function (Get $get) use ($loadEntitlements): array {
@@ -156,7 +157,8 @@ class MyLeaveResource extends Resource
                     ->columnSpanFull(),
 
                 Section::make(__('hrppn.resources.my_leave.apply_action'))
-                    ->columns(2)
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         Select::make('leave_type_id')
                             ->label(__('hrppn.resources.leave_application.fields.leave_type'))

@@ -209,6 +209,12 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
         expect($personalNavGroups->has(__('hrppn.nav.groups.leave')))->toBeFalse();
         expect($personalNavGroups->has(__('hrppn.nav.groups.apply')))->toBeTrue();
 
+        $personalApplyItems = $personalNavGroups->get(__('hrppn.nav.groups.apply'));
+        expect($personalApplyItems)->toHaveCount(3);
+        foreach ($personalApplyItems as $parentItem) {
+            expect(count($parentItem->getChildItems()))->toBe(2);
+        }
+
         // Switch back to Admin Account
         $this->post('/view-mode/admin', ['tenant' => $besut->code])
             ->assertRedirect("/admin/{$besut->code}");
@@ -254,7 +260,10 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
 
     $this->get("/admin/{$ppn->code}")
         ->assertOk()
-        ->assertSee(__('hrppn.view_mode.switch_to_admin'));
+        ->assertSee(__('hrppn.view_mode.switch_to_admin'))
+        ->assertSee(__('hrppn.nav.apply.leave_apply'))
+        ->assertSee(__('hrppn.nav.apply.claim_apply'))
+        ->assertSee(__('hrppn.nav.apply.timeoff_apply'));
 
     $this->post('/view-mode/admin', ['tenant' => $ppn->code])
         ->assertRedirect("/admin/{$ppn->code}");

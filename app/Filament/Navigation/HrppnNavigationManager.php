@@ -12,24 +12,30 @@ use App\Filament\Pages\MyProfile;
 use App\Filament\Pages\MyRecord;
 use App\Filament\Pages\MyTp1;
 use App\Filament\Pages\SupervisorApprovals;
+use App\Filament\Resources\MyClaims\MyClaimResource;
+use App\Filament\Resources\MyLeaves\MyLeaveResource;
 use App\Filament\Resources\MyOvertimes\MyOvertimeResource;
 use App\Filament\Resources\MyPayslips\MyPayslipResource;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
 use Filament\Navigation\NavigationManager;
 use Illuminate\Support\Facades\Auth;
 
 class HrppnNavigationManager extends NavigationManager
 {
-    public function mountNavigation(): void
+    /**
+     * @return array<NavigationGroup>
+     */
+    public function get(): array
     {
-        parent::mountNavigation();
+        $groups = parent::get();
 
         /** @var User|null $user */
         $user = Auth::user();
         if (! $user instanceof User || Filament::getTenant() === null || ! $user->canSwitchAccountViewMode()) {
-            return;
+            return $groups;
         }
 
         $isPersonalMode = $user->isInPersonalViewMode();
@@ -43,26 +49,46 @@ class HrppnNavigationManager extends NavigationManager
             $this->normalizePath(MyOvertimeResource::getUrl('index')),
             $this->normalizePath(MyPayslipResource::getUrl('index')),
             $this->normalizePath(MyTp1::getUrl()),
+            $this->normalizePath(MyLeaveResource::getUrl('index')),
+            $this->normalizePath(MyLeaveResource::getUrl('create')),
+            $this->normalizePath(MyClaimResource::getUrl('index')),
+            $this->normalizePath(MyClaimResource::getUrl('create')),
             $this->normalizePath(ApplyTimeOff::getUrl()),
             $this->normalizePath(SupervisorApprovals::getUrl()),
         ]);
 
-        $this->navigationItems = array_values(array_filter(
-            $this->navigationItems,
-            function (NavigationItem $item) use ($isPersonalMode, $dashboardPath, $leaveCalendarPath, $personalPaths): bool {
-                $key = $item->getKey();
-                $path = $this->normalizePath($item->getUrl());
+        $filteredGroups = [];
 
-                if ($path === $dashboardPath || $path === $leaveCalendarPath) {
-                    return true;
-                }
+        foreach ($groups as $group) {
+            $items = collect($group->getItems())
+                ->filter(function (NavigationItem $item) use ($isPersonalMode, $dashboardPath, $leaveCalendarPath, $personalPaths): bool {
+                    $key = $item->getKey();
+                    $parentKey = $item->getParentItem() ?? '';
+                    $path = $this->normalizePath($item->getUrl());
 
-                $isPersonalItem = str_starts_with($key, 'apply_')
-                    || ($path !== null && in_array($path, $personalPaths, true));
+                    if ($path === $dashboardPath || $path === $leaveCalendarPath) {
+                        return true;
+                    }
 
-                return $isPersonalMode ? $isPersonalItem : ! $isPersonalItem;
-            },
-        ));
+                    $isPersonalItem = str_starts_with($key, 'apply_')
+                        || str_starts_with($parentKey, 'apply_')
+                        || ($path !== null && in_array($path, $personalPaths, true));
+
+                    return $isPersonalMode ? $isPersonalItem : ! $isPersonalItem;
+                })
+                ->values()
+                ->all();
+
+            if ($items === []) {
+                continue;
+            }
+
+            $clonedGroup = clone $group;
+            $clonedGroup->items($items);
+            $filteredGroups[] = $clonedGroup;
+        }
+
+        return $filteredGroups;
     }
 
     private function normalizePath(?string $url): ?string

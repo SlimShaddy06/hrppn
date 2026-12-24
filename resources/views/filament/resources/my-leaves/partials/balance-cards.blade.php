@@ -4,6 +4,12 @@
     'compact' => false,
 ])
 
+@php
+    $annualEntitlements = $entitlements
+        ->filter(fn ($entitlement): bool => $entitlement->leaveType?->code === 'AL')
+        ->values();
+@endphp
+
 <div @class([
     'rounded-md border border-[#dfe4f1] bg-white p-4 dark:border-white/10 dark:bg-[#202530]',
     'mb-6' => ! $compact,
@@ -12,9 +18,9 @@
         {{ __('hrppn.resources.my_leave.balances_title') }} ({{ $year }})
     </div>
 
-    @if ($entitlements->isNotEmpty())
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            @foreach ($entitlements as $entitlement)
+    @if ($annualEntitlements->isNotEmpty())
+        <div class="grid grid-cols-1 gap-3 sm:max-w-sm">
+            @foreach ($annualEntitlements as $entitlement)
                 @php
                     $totalDays = $entitlement->entitled_days + $entitlement->carried_forward_days + $entitlement->adjusted_days;
                     $availableDays = $entitlement->available_days;

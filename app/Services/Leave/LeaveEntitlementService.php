@@ -84,7 +84,7 @@ class LeaveEntitlementService
                     'leave_type_id' => $leaveType->getKey(),
                     'year' => $year,
                     'entitled_days' => $entitledDays,
-                    'is_assigned' => $leaveType->code === 'AL',
+                    'is_assigned' => $entitledDays > 0 || ! $leaveType->is_paid,
                 ]);
             } elseif (! $existing->is_assigned && abs($existing->entitled_days - $entitledDays) > 0.01 && $existing->used_days === 0.0 && $existing->pending_days === 0.0) {
                 $existing->update(['entitled_days' => $entitledDays]);

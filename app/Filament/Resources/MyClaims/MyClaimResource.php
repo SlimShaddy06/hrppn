@@ -152,9 +152,11 @@ class MyClaimResource extends Resource
             ->all();
 
         return $schema
+            ->columns(1)
             ->components([
                 Section::make(__('hrppn.resources.my_claim.label'))
-                    ->columns(2)
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         TextInput::make('title')
                             ->label(__('hrppn.resources.claim.fields.title'))

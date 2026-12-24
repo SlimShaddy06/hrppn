@@ -115,7 +115,8 @@ class AdminPanelProvider extends PanelProvider
                     ->sort(1)
                     ->visible(fn (): bool => MyLeaveResource::canShowInApplyMenu()),
 
-                NavigationItem::make('apply_leave_create')
+                NavigationItem::make()
+                    ->key('apply_leave_create')
                     ->label(fn (): string => __('hrppn.nav.apply.leave_apply'))
                     ->parentItem('apply_leave')
                     ->group(fn (): string => __('hrppn.nav.groups.apply'))
@@ -124,7 +125,8 @@ class AdminPanelProvider extends PanelProvider
                     ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.resources.my-leaves.create'))
                     ->visible(fn (): bool => MyLeaveResource::canShowInApplyMenu()),
 
-                NavigationItem::make('apply_leave_index')
+                NavigationItem::make()
+                    ->key('apply_leave_index')
                     ->label(fn (): string => __('hrppn.nav.apply.leave_list'))
                     ->parentItem('apply_leave')
                     ->group(fn (): string => __('hrppn.nav.groups.apply'))
@@ -141,7 +143,8 @@ class AdminPanelProvider extends PanelProvider
                     ->sort(2)
                     ->visible(fn (): bool => MyClaimResource::canShowInApplyMenu()),
 
-                NavigationItem::make('apply_claim_create')
+                NavigationItem::make()
+                    ->key('apply_claim_create')
                     ->label(fn (): string => __('hrppn.nav.apply.claim_apply'))
                     ->parentItem('apply_claim')
                     ->group(fn (): string => __('hrppn.nav.groups.apply'))
@@ -150,7 +153,8 @@ class AdminPanelProvider extends PanelProvider
                     ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.resources.my-claims.create'))
                     ->visible(fn (): bool => MyClaimResource::canShowInApplyMenu()),
 
-                NavigationItem::make('apply_claim_index')
+                NavigationItem::make()
+                    ->key('apply_claim_index')
                     ->label(fn (): string => __('hrppn.nav.apply.claim_list'))
                     ->parentItem('apply_claim')
                     ->group(fn (): string => __('hrppn.nav.groups.apply'))
@@ -167,7 +171,8 @@ class AdminPanelProvider extends PanelProvider
                     ->sort(3)
                     ->visible(fn (): bool => ApplyTimeOff::canAccess()),
 
-                NavigationItem::make('apply_timeoff_create')
+                NavigationItem::make()
+                    ->key('apply_timeoff_create')
                     ->label(fn (): string => __('hrppn.nav.apply.timeoff_apply'))
                     ->parentItem('apply_timeoff')
                     ->group(fn (): string => __('hrppn.nav.groups.apply'))
@@ -176,7 +181,8 @@ class AdminPanelProvider extends PanelProvider
                     ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.pages.apply-time-off'))
                     ->visible(fn (): bool => ApplyTimeOff::canAccess()),
 
-                NavigationItem::make('apply_timeoff_history')
+                NavigationItem::make()
+                    ->key('apply_timeoff_history')
                     ->label(fn (): string => __('hrppn.nav.apply.timeoff_list'))
                     ->parentItem('apply_timeoff')
                     ->group(fn (): string => __('hrppn.nav.groups.apply'))
