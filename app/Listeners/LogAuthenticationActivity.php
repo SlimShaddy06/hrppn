@@ -26,6 +26,10 @@ class LogAuthenticationActivity
         ])->saveQuietly();
         $user->enableLogging();
 
+        if (request()->hasSession()) {
+            request()->session()->forget('hrppn_view_mode');
+        }
+
         activity('auth')
             ->causedBy($user)
             ->performedOn($user)

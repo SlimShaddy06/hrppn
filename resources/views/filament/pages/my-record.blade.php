@@ -37,7 +37,24 @@
             </div>
 
             {{-- Main White Content Card --}}
-            <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-white/10 dark:bg-[#202530]">
+            <div class="relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-white/10 dark:bg-[#202530]">
+                <div
+                    wire:loading.delay.shortest
+                    wire:target="setActiveTab,setPaymentSubTab,applyFilters,resetFilters,search"
+                    aria-hidden="true"
+                    class="absolute inset-0 z-20 bg-white/85 p-5 backdrop-blur-[1px] dark:bg-[#202530]/85"
+                >
+                    <div class="flex flex-col gap-3">
+                        <div class="hrppn-skel-bar h-5 w-44 rounded"></div>
+                        @for ($r = 0; $r < 5; $r++)
+                            <div class="flex items-center justify-between gap-4 border-t border-slate-100 pt-3 dark:border-white/5">
+                                <div class="hrppn-skel-bar h-4 w-1/3 rounded"></div>
+                                <div class="hrppn-skel-bar h-4 w-24 rounded"></div>
+                                <div class="hrppn-skel-bar h-6 w-20 rounded-full"></div>
+                            </div>
+                        @endfor
+                    </div>
+                </div>
                 @if ($activeTab === 'payment')
                     {{-- Payment Secondary Sub-Tabs --}}
                     <div class="border-b border-slate-200 px-5 pt-4 sm:px-6 dark:border-white/10">

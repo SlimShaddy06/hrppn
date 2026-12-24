@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\AccountViewModeController;
 use App\Http\Controllers\ClaimReceiptController;
 use App\Http\Controllers\EmployeeDocumentController;
 use App\Http\Controllers\EmployeePhotoController;
@@ -18,6 +19,10 @@ Route::redirect('/', '/admin')->name('home');
 Route::post('/locale/{locale}', [LocaleController::class, 'update'])
     ->middleware(['web'])
     ->name('locale.switch');
+
+Route::post('/view-mode/{mode}', [AccountViewModeController::class, 'update'])
+    ->middleware(['web', 'auth'])
+    ->name('view-mode.switch');
 
 Route::get('/employee-documents/{document}/download', [EmployeeDocumentController::class, 'download'])
     ->middleware(['web', 'auth', 'signed'])

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Filament\Navigation\HrppnNavigationManager;
 use App\Listeners\LogAuthenticationActivity;
 use App\Models\Activity;
 use App\Models\User;
 use App\Policies\ActivityPolicy;
 use App\Policies\RolePolicy;
 use App\Support\BranchContext;
+use App\Support\HrppnCache;
+use Filament\Navigation\NavigationManager;
+use Filament\Tables\Table;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -28,6 +32,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->app->scoped(NavigationManager::class, static fn (): HrppnNavigationManager => new HrppnNavigationManager);
         Gate::policy(Role::class, RolePolicy::class);
         Gate::policy(Activity::class, ActivityPolicy::class);
 
@@ -48,5 +53,14 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Login::class, [LogAuthenticationActivity::class, 'handleLogin']);
         Event::listen(Logout::class, [LogAuthenticationActivity::class, 'handleLogout']);
         Event::listen(Failed::class, [LogAuthenticationActivity::class, 'handleFailed']);
+
+        HrppnCache::registerModelInvalidators();
+
+        Table::configureUsing(function (Table $table): void {
+            $table
+                ->loadingSkeleton()
+                ->defaultPaginationPageOption(15)
+                ->paginationPageOptions([10, 15, 25, 50]);
+        });
     }
 }

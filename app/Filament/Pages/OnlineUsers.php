@@ -278,6 +278,7 @@ class OnlineUsers extends Page
             ->where('causer_type', (new User)->getMorphClass())
             ->whereIn('causer_id', $userIds)
             ->orderByDesc('id')
+            ->limit(max(20, count($userIds) * 3))
             ->get(['causer_id', 'properties']);
 
         $result = [];

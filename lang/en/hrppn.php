@@ -696,7 +696,7 @@ return [
                 'password_new' => 'Login Password (min. 10 chars)',
                 'password_reset' => 'New Password (leave blank to keep current)',
                 'password_helper' => 'Minimum 10 characters including uppercase, lowercase, numbers, and symbols.',
-                'role_helper' => 'Choose the "User" role for regular staff so they only see personal self-service menus (Payslips, Claims, Check-In, Leave, Profile).',
+                'role_helper' => 'Choose Staff (ESS) for regular access, or appoint this branch staff member as an assistant Branch Admin for this branch.',
                 'is_active' => 'Allow Login (Active)',
                 'saved_notice' => 'Staff login account updated (:email).',
                 'unlinked_notice' => 'Staff login account unlinked.',
@@ -707,8 +707,8 @@ return [
                 'submit_button' => 'Add Staff',
                 'personal_section' => 'Personal Information',
                 'personal_section_desc' => 'Please provide the personal and service information of the staff member. Ensure all required fields are filled accurately.',
-                'login_section' => 'Login Details',
-                'login_section_desc' => 'Create a unique login for your new team member. Make sure the email is unique and choose a strong password.',
+                'login_section' => 'Staff Login Details (ESS)',
+                'login_section_desc' => 'Create a Staff login for self-service access (Payslips, Claims, Leave & Check-In).',
                 'create_login_toggle' => 'Create login account now',
                 'user_role' => 'User Role',
                 'duplicate_ic_in_branch' => 'This IC number is already registered in this branch.',
@@ -1673,6 +1673,7 @@ return [
     ],
 
     'errors' => [
+        'unauthorized' => 'You are not authorized to perform this action.',
         'branch_not_found' => 'Record branch could not be found.',
         'archived_employment_readonly' => 'Archived employment records are read-only and cannot be modified.',
         'invalid_salary_amount' => 'Salary amount cannot be negative.',
@@ -2089,5 +2090,11 @@ return [
             'session_expired' => 'Session Expired',
             'user_login_failed' => 'Failed Login',
         ],
+    ],
+    'view_mode' => [
+        'switch_to_personal' => 'Switch to Personal Account',
+        'switch_to_admin' => 'Switch to Admin Account',
+        'switch_to_personal_hint' => 'Switch to your personal staff self-service view (Payslips, Leave, Claims, Attendance).',
+        'switch_to_admin_hint' => 'Switch back to branch administration view.',
     ],
 ];

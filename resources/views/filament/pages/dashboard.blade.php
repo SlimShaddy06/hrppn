@@ -138,7 +138,7 @@
                         <h2 class="text-sm font-semibold text-[#343a40] dark:text-white">
                             {{ __('hrppn.dashboard.total_staff') }}
                         </h2>
-                        <a href="{{ $employmentsUrl }}" class="text-xs font-semibold text-[#0665d0] hover:underline dark:text-sky-400">
+                        <a href="{{ $employmentsUrl }}" wire:navigate class="text-xs font-semibold text-[#0665d0] hover:underline dark:text-sky-400">
                             {{ __('hrppn.dashboard.view_details') }}
                         </a>
                     </div>
@@ -206,7 +206,7 @@
                         <h2 class="text-sm font-semibold text-[#343a40] dark:text-white">
                             {{ __('hrppn.dashboard.headcount_and_status') }}
                         </h2>
-                        <a href="{{ $positionsUrl }}" class="text-xs font-semibold text-[#0665d0] hover:underline dark:text-sky-400">
+                        <a href="{{ $positionsUrl }}" wire:navigate class="text-xs font-semibold text-[#0665d0] hover:underline dark:text-sky-400">
                             {{ __('hrppn.dashboard.view_details') }}
                         </a>
                     </div>
@@ -318,7 +318,7 @@
                         <h2 class="text-sm font-semibold text-[#343a40] dark:text-white">
                             {{ __('hrppn.dashboard.recent_events') }}
                         </h2>
-                        <a href="{{ $activitiesUrl }}" class="text-xs font-semibold text-[#0665d0] hover:underline dark:text-sky-400">
+                        <a href="{{ $activitiesUrl }}" wire:navigate class="text-xs font-semibold text-[#0665d0] hover:underline dark:text-sky-400">
                             {{ __('hrppn.dashboard.view_all') }}
                         </a>
                     </div>
@@ -368,6 +368,7 @@
                             @if (! empty($calendarEventsUrl))
                                 <a
                                     href="{{ $calendarEventsUrl }}"
+                                    wire:navigate
                                     class="inline-flex items-center gap-1 rounded border border-[#dfe4f1] bg-white px-2 py-0.5 text-[11px] font-medium text-[#343a40] transition hover:border-[#0665d0] hover:text-[#0665d0] dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:text-sky-300"
                                 >
                                     <span>{{ __('hrppn.dashboard.manage_calendar_events') }}</span>
@@ -387,7 +388,25 @@
                         </div>
                     </div>
 
-                    <div class="overflow-x-auto p-4">
+                    <div class="relative overflow-x-auto p-4">
+                        <div
+                            wire:loading.delay.shortest
+                            wire:target="previousWeek,nextWeek,currentWeek"
+                            aria-hidden="true"
+                            class="absolute inset-0 z-10 bg-white/80 p-4 backdrop-blur-[1px] dark:bg-[#202530]/80"
+                        >
+                            <div class="flex h-full items-center justify-center">
+                                <div class="grid w-full min-w-[680px] grid-cols-7 gap-2">
+                                    @for ($s = 0; $s < 7; $s++)
+                                        <div class="space-y-2 rounded-md border border-[#dfe4f1] p-2.5 dark:border-white/10">
+                                            <div class="hrppn-skel-bar h-5 w-full rounded"></div>
+                                            <div class="hrppn-skel-bar h-4 w-4/5 rounded"></div>
+                                            <div class="hrppn-skel-bar h-4 w-3/5 rounded"></div>
+                                        </div>
+                                    @endfor
+                                </div>
+                            </div>
+                        </div>
                         <div class="grid min-w-[680px] grid-cols-7 divide-x divide-[#dfe4f1] rounded-md border border-[#dfe4f1] dark:divide-white/10 dark:border-white/10">
                             @foreach ($calendarDays as $day)
                                 <div @class([
@@ -400,7 +419,7 @@
                                         'bg-[#0665d0] text-white' => $day['isToday'],
                                         'bg-[#f8f9fc] text-[#343a40] dark:bg-[#242933] dark:text-slate-200' => ! $day['isToday'],
                                     ])>
-                                        {{ $day['date']->locale(app()->getLocale())->translatedFormat('D d/m') }}
+                                        {{ $day['dateLabel'] }}
                                     </div>
 
                                     <div class="flex flex-1 flex-col gap-1.5 p-2">
@@ -443,7 +462,7 @@
 
                     <div class="flex-1 divide-y divide-[#dfe4f1] p-5 dark:divide-white/10">
                         @forelse ($alerts as $alert)
-                            <a href="{{ $alert['url'] }}" class="flex items-start gap-3 py-2.5 transition-colors first:pt-0 last:pb-0 hover:opacity-85">
+                            <a href="{{ $alert['url'] }}" wire:navigate class="flex items-start gap-3 py-2.5 transition-colors first:pt-0 last:pb-0 hover:opacity-85">
                                 <div @class([
                                     'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white',
                                     'bg-[#d45f3b]' => $alert['badge'] === 'danger',
@@ -500,6 +519,7 @@
                             <div class="mt-4 space-y-2">
                                 <a
                                     href="{{ $myProfileUrl }}"
+                                    wire:navigate
                                     class="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-[#dfe4f1] bg-[#f8f9fc] px-3 py-1.5 text-xs font-semibold text-[#092963] transition hover:bg-slate-100 dark:border-white/15 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
                                 >
                                     <x-filament::icon icon="heroicon-o-identification" class="h-3.5 w-3.5" />
@@ -508,24 +528,28 @@
                                 <div class="grid grid-cols-2 gap-2">
                                     <a
                                         href="{{ $myOvertimesUrl }}"
+                                        wire:navigate
                                         class="inline-flex items-center justify-center gap-1 rounded-md border border-[#dfe4f1] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
                                     >
                                         <span>{{ __('hrppn.resources.my_overtime.plural') }}</span>
                                     </a>
                                     <a
                                         href="{{ $myTp1Url }}"
+                                        wire:navigate
                                         class="inline-flex items-center justify-center gap-1 rounded-md border border-[#dfe4f1] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
                                     >
                                         <span>{{ __('hrppn.my_tp1.nav_label') }}</span>
                                     </a>
                                     <a
                                         href="{{ $myClaimsUrl }}"
+                                        wire:navigate
                                         class="inline-flex items-center justify-center gap-1 rounded-md border border-[#dfe4f1] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
                                     >
                                         <span>{{ __('hrppn.resources.my_claim.plural') }}</span>
                                     </a>
                                     <a
                                         href="{{ $myAttendanceUrl }}"
+                                        wire:navigate
                                         class="inline-flex items-center justify-center gap-1 rounded-md border border-[#dfe4f1] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200"
                                     >
                                         <span>{{ __('hrppn.my_attendance.nav_label') }}</span>
@@ -534,6 +558,7 @@
                                 @if ($isSupervisor && $supervisorApprovalsUrl)
                                     <a
                                         href="{{ $supervisorApprovalsUrl }}"
+                                        wire:navigate
                                         class="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700"
                                     >
                                         <x-filament::icon icon="heroicon-o-inbox-arrow-down" class="h-3.5 w-3.5" />
@@ -553,7 +578,7 @@
                             <h3 class="text-xs font-bold uppercase tracking-wide text-[#092963] dark:text-white">
                                 {{ __('hrppn.dashboard.latest_payslip') }}
                             </h3>
-                            <a href="{{ $myPayslipsUrl }}" class="text-xs font-semibold text-[#0665d0] hover:underline dark:text-sky-400">
+                            <a href="{{ $myPayslipsUrl }}" wire:navigate class="text-xs font-semibold text-[#0665d0] hover:underline dark:text-sky-400">
                                 {{ __('hrppn.dashboard.view_all') }}
                             </a>
                         </div>
@@ -589,7 +614,7 @@
                             <h3 class="text-xs font-bold uppercase tracking-wide text-[#092963] dark:text-white">
                                 {{ __('hrppn.dashboard.annual_leave_balance') }}
                             </h3>
-                            <a href="{{ $myLeavesUrl }}" class="text-xs font-semibold text-[#0665d0] hover:underline dark:text-sky-400">
+                            <a href="{{ $myLeavesUrl }}" wire:navigate class="text-xs font-semibold text-[#0665d0] hover:underline dark:text-sky-400">
                                 {{ __('hrppn.dashboard.view_all') }}
                             </a>
                         </div>
@@ -600,6 +625,7 @@
                             </div>
                             <a
                                 href="{{ $applyLeaveUrl }}"
+                                wire:navigate
                                 class="inline-flex items-center gap-1.5 rounded-md border border-[#0665d0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0665d0] transition hover:bg-[#0665d0] hover:text-white dark:bg-transparent dark:text-sky-300"
                             >
                                 <x-filament::icon icon="heroicon-o-calendar-days" class="h-3.5 w-3.5" />
@@ -631,7 +657,7 @@
                                         'bg-[#0665d0] text-white' => $day['isToday'],
                                         'bg-[#eef2f9] text-[#092963] dark:bg-white/5 dark:text-slate-200' => ! $day['isToday'],
                                     ])>
-                                        {{ $day['date']->locale(app()->getLocale())->translatedFormat('D d/m') }}
+                                        {{ $day['dateLabel'] }}
                                     </div>
                                     <div class="flex flex-1 flex-col gap-1.5 p-2 text-center">
                                         <span class="text-[10px] font-medium text-slate-500 dark:text-slate-400">

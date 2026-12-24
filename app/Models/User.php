@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\SystemRole;
+use App\Support\HrppnCache;
 use App\Support\MalaysianIcParser;
 use Database\Factories\UserFactory;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
@@ -26,6 +27,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -60,6 +62,13 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
      * @var list<string>|null
      */
     protected ?array $cachedBranchRoleNames = null;
+
+    /**
+     * @var array<int, list<string>>|null
+     */
+    protected ?array $cachedBranchRolesMap = null;
+
+    protected ?bool $cachedHasLinkedEmployee = null;
 
     /**
      * @var list<string>
@@ -159,14 +168,28 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
      */
     public function getTenants(Panel $panel): Collection
     {
+        $columns = [
+            'branches.id',
+            'branches.type',
+            'branches.code',
+            'branches.name',
+            'branches.logo_path',
+            'branches.district',
+            'branches.state_code',
+            'branches.weekend_days',
+            'branches.is_active',
+        ];
+
         if ($this->isStateWideUser()) {
             return Branch::query()
+                ->select($columns)
                 ->where('is_active', true)
                 ->orderBy('code')
                 ->get();
         }
 
         return $this->branches()
+            ->select($columns)
             ->where('branches.is_active', true)
             ->orderBy('branches.code')
             ->get();
@@ -185,6 +208,29 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         return $this->branches()
             ->whereKey($tenant->getKey())
             ->exists();
+    }
+
+    public function hasLinkedEmployee(): bool
+    {
+        if ($this->cachedHasLinkedEmployee !== null) {
+            return $this->cachedHasLinkedEmployee;
+        }
+
+        $userId = (int) $this->getKey();
+        if ($userId <= 0) {
+            return $this->cachedHasLinkedEmployee = false;
+        }
+
+        $cacheKey = sprintf('hrppn:user:%d:has_employee:v%d', $userId, HrppnCache::userVersion($userId));
+
+        return $this->cachedHasLinkedEmployee = (bool) Cache::remember(
+            $cacheKey,
+            HrppnCache::REFERENCE_TTL_SECONDS,
+            static fn (): bool => Employee::query()
+                ->withoutGlobalScope('branch')
+                ->where('user_id', $userId)
+                ->exists(),
+        );
     }
 
     public function getDefaultTenant(Panel $panel): ?Model
@@ -223,8 +269,45 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             && $user->hasRole([SystemRole::HrPpn->value, SystemRole::BranchAdmin->value]);
     }
 
+    public function canSwitchAccountViewMode(): bool
+    {
+        $isAdmin = $this->hasAnyBranchRole([
+            SystemRole::SuperAdmin->value,
+            SystemRole::HrPpn->value,
+            SystemRole::BranchAdmin->value,
+        ]);
+
+        return $isAdmin && $this->hasLinkedEmployee();
+    }
+
+    public function isInPersonalViewMode(): bool
+    {
+        if (! $this->canSwitchAccountViewMode()) {
+            return false;
+        }
+
+        return request()->hasSession()
+            && request()->session()->get('hrppn_view_mode') === 'ess';
+    }
+
+    public function isInAdminViewMode(): bool
+    {
+        $isAdmin = $this->hasAnyBranchRole([
+            SystemRole::SuperAdmin->value,
+            SystemRole::HrPpn->value,
+            SystemRole::BranchAdmin->value,
+        ]);
+
+        return $isAdmin && ! $this->isInPersonalViewMode();
+    }
+
     public static function personalNavigationGroup(string $defaultGroupKey): string
     {
+        $user = Auth::user();
+        if ($user instanceof self && $user->isInPersonalViewMode()) {
+            return __($defaultGroupKey);
+        }
+
         return static::isCurrentBranchOrPpnAdmin()
             ? __('hrppn.nav.groups.personal')
             : __($defaultGroupKey);
@@ -232,6 +315,11 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     public static function personalNavigationSort(int $defaultSort, int $adminPersonalSort): int
     {
+        $user = Auth::user();
+        if ($user instanceof self && $user->isInPersonalViewMode()) {
+            return $defaultSort;
+        }
+
         return static::isCurrentBranchOrPpnAdmin() ? $adminPersonalSort : $defaultSort;
     }
 
@@ -264,9 +352,58 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     {
         if ($relation === 'roles') {
             $this->cachedBranchRoleNames = null;
+            $this->cachedBranchRolesMap = null;
         }
 
         return parent::unsetRelation($relation);
+    }
+
+    /**
+     * @return array<int, list<string>>
+     */
+    protected function loadBranchRolesMap(): array
+    {
+        if ($this->cachedBranchRolesMap !== null) {
+            return $this->cachedBranchRolesMap;
+        }
+
+        $tableNames = config('permission.table_names');
+        $teamKey = config('permission.column_names.team_foreign_key', 'branch_id');
+
+        $rows = DB::table($tableNames['model_has_roles'])
+            ->join($tableNames['roles'], $tableNames['roles'].'.id', '=', $tableNames['model_has_roles'].'.role_id')
+            ->where($tableNames['model_has_roles'].'.model_type', $this->getMorphClass())
+            ->where($tableNames['model_has_roles'].'.model_id', $this->getKey())
+            ->get([
+                $tableNames['model_has_roles'].'.'.$teamKey.' as branch_id',
+                $tableNames['roles'].'.name as role_name',
+            ]);
+
+        $map = [];
+        $allNames = [];
+
+        foreach ($rows as $row) {
+            $branchId = (int) ($row->branch_id ?? 0);
+            $roleName = (string) $row->role_name;
+            $map[$branchId] ??= [];
+            if (! in_array($roleName, $map[$branchId], true)) {
+                $map[$branchId][] = $roleName;
+            }
+            if (! in_array($roleName, $allNames, true)) {
+                $allNames[] = $roleName;
+            }
+        }
+
+        $this->cachedBranchRoleNames = $allNames;
+
+        return $this->cachedBranchRolesMap = $map;
+    }
+
+    public function hasDirectRoleInBranch(int $branchId): bool
+    {
+        $map = $this->loadBranchRolesMap();
+
+        return isset($map[$branchId]) && $map[$branchId] !== [];
     }
 
     /**
@@ -277,20 +414,9 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     public function hasAnyBranchRole(array $roleNames): bool
     {
         if ($this->cachedBranchRoleNames === null) {
-            $tableNames = config('permission.table_names');
-
-            /** @var list<string> $names */
-            $names = DB::table($tableNames['model_has_roles'])
-                ->join($tableNames['roles'], $tableNames['roles'].'.id', '=', $tableNames['model_has_roles'].'.role_id')
-                ->where($tableNames['model_has_roles'].'.model_type', $this->getMorphClass())
-                ->where($tableNames['model_has_roles'].'.model_id', $this->getKey())
-                ->distinct()
-                ->pluck($tableNames['roles'].'.name')
-                ->all();
-
-            $this->cachedBranchRoleNames = $names;
+            $this->loadBranchRolesMap();
         }
 
-        return array_intersect($this->cachedBranchRoleNames, $roleNames) !== [];
+        return array_intersect($this->cachedBranchRoleNames ?? [], $roleNames) !== [];
     }
 }

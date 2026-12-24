@@ -156,6 +156,14 @@ it('shows only active branch records in Filament resources for branch admin', fu
         ->assertCanSeeTableRecords([$besutSetting])
         ->assertCanNotSeeTableRecords([$kemamanSetting]);
 
+    /** @var User $superAdmin */
+    $superAdmin = User::query()->where('email', 'superadmin@ppn.test')->firstOrFail();
+    $superAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    $this->actingAs($superAdmin);
+    Filament::setTenant($besut);
+    $context->setBranch($besut);
+
     Livewire::test(ListUsers::class)
         ->assertCanSeeTableRecords([$besutAdmin])
         ->assertCanNotSeeTableRecords([$kemamanAdmin]);

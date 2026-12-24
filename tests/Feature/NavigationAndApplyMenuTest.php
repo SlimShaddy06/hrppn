@@ -37,6 +37,7 @@ use App\Support\BranchContext;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Facade;
 use Livewire\Livewire;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -127,6 +128,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     // Branch admin without linked Employee: admin resources visible, no ESS Apply clutter, no SuperAdmin Security/System
     $hasLinkedEmployee = Employee::query()->withoutGlobalScope('branch')->where('user_id', $branchAdmin->getKey())->exists();
     $this->app->forgetScopedInstances();
+    Facade::clearResolvedInstances();
     $this->actingAs($branchAdmin);
     Filament::setCurrentPanel(Filament::getPanel('admin'));
     Filament::setTenant($besut);
@@ -169,44 +171,66 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
         ->values()
         ->all();
 
-    expect($adminGroupKeys)->toBe(array_values(array_filter([
+    expect($adminGroupKeys)->toBe([
         __('hrppn.nav.groups.hr'),
-        $hasLinkedEmployee ? __('hrppn.nav.groups.personal') : null,
-        $hasLinkedEmployee ? __('hrppn.nav.groups.apply') : null,
         __('hrppn.nav.groups.payroll'),
         __('hrppn.nav.groups.leave'),
         __('hrppn.nav.groups.organization'),
-    ])));
+    ]);
 
     if ($hasLinkedEmployee) {
-        $personalLabels = $adminNavGroups->get(__('hrppn.nav.groups.personal'))
-            ->map(fn ($item): string => (string) $item->getLabel())
-            ->values()
-            ->all();
+        // Default Admin Mode shows only Admin menus and topbar "Tukar ke Akaun Sendiri" button
+        $this->get("/admin/{$besut->code}")
+            ->assertOk()
+            ->assertSee(__('hrppn.view_mode.switch_to_personal'))
+            ->assertSee(__('hrppn.dashboard.approval_heading'));
 
-        expect($personalLabels)->toBe([
-            MyProfile::getNavigationLabel(),
-            MyRecord::getNavigationLabel(),
-            MyAttendance::getNavigationLabel(),
-            MyOvertimeResource::getPluralModelLabel(),
-            MyPayslipResource::getPluralModelLabel(),
-            MyTp1::getNavigationLabel(),
-        ]);
+        // Switch to Personal Account (ESS Mode)
+        $this->post('/view-mode/ess', ['tenant' => $besut->code])
+            ->assertRedirect("/admin/{$besut->code}");
 
-        $hrLabels = $adminNavGroups->get(__('hrppn.nav.groups.hr'))
-            ->map(fn ($item): string => (string) $item->getLabel())
-            ->values()
-            ->all();
+        $this->get("/admin/{$besut->code}")
+            ->assertOk()
+            ->assertSee(__('hrppn.view_mode.switch_to_admin'))
+            ->assertSee(__('hrppn.dashboard.my_profile_summary'))
+            ->assertDontSee(__('hrppn.dashboard.approval_heading'));
 
-        expect($hrLabels)->not->toContain(MyProfile::getNavigationLabel());
-        expect($hrLabels)->not->toContain(MyRecord::getNavigationLabel());
-        expect($hrLabels)->not->toContain(MyAttendance::getNavigationLabel());
+        $this->app->forgetScopedInstances();
+        Facade::clearResolvedInstances();
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setTenant($besut);
+        app(BranchContext::class)->setBranch($besut);
+        app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+        $personalNavGroups = collect(Filament::getNavigation())
+            ->mapWithKeys(fn ($g): array => [(string) $g->getLabel() => collect($g->getItems())]);
+
+        expect($personalNavGroups->has(__('hrppn.nav.groups.organization')))->toBeFalse();
+        expect($personalNavGroups->has(__('hrppn.nav.groups.leave')))->toBeFalse();
+        expect($personalNavGroups->has(__('hrppn.nav.groups.apply')))->toBeTrue();
+
+        // Switch back to Admin Account
+        $this->post('/view-mode/admin', ['tenant' => $besut->code])
+            ->assertRedirect("/admin/{$besut->code}");
+
+        $this->get("/admin/{$besut->code}")
+            ->assertOk()
+            ->assertSee(__('hrppn.view_mode.switch_to_personal'))
+            ->assertSee(__('hrppn.dashboard.approval_heading'));
     }
+
+    // Pure staff does NOT see the view mode toggle button
+    $this->actingAs($staffUser)
+        ->get("/admin/{$besut->code}")
+        ->assertOk()
+        ->assertDontSee(__('hrppn.view_mode.switch_to_personal'))
+        ->assertDontSee(__('hrppn.view_mode.switch_to_admin'));
 
     // HrPpn also routes personal menus into Personal Menu group (and keeps clean HR group when unlinked)
     /** @var Branch $ppn */
     $ppn = Branch::query()->where('code', 'PPN')->firstOrFail();
     $this->app->forgetScopedInstances();
+    Facade::clearResolvedInstances();
     Filament::setCurrentPanel(Filament::getPanel('admin'));
     Filament::setTenant($ppn);
     /** @var User $hrPpn */
@@ -218,6 +242,22 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(MyProfile::getNavigationGroup())->toBe(__('hrppn.nav.groups.personal'));
     expect(MyOvertimeResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.personal'));
     expect(MyTp1::getNavigationGroup())->toBe(__('hrppn.nav.groups.personal'));
+    expect($hrPpn->canSwitchAccountViewMode())->toBeTrue();
+
+    $this->get("/admin/{$ppn->code}")
+        ->assertOk()
+        ->assertSee(__('hrppn.view_mode.switch_to_personal'));
+
+    app(PermissionRegistrar::class)->setPermissionsTeamId(null);
+    $this->post('/view-mode/ess', ['tenant' => $ppn->code])
+        ->assertRedirect("/admin/{$ppn->code}");
+
+    $this->get("/admin/{$ppn->code}")
+        ->assertOk()
+        ->assertSee(__('hrppn.view_mode.switch_to_admin'));
+
+    $this->post('/view-mode/admin', ['tenant' => $ppn->code])
+        ->assertRedirect("/admin/{$ppn->code}");
 
     // SuperAdmin sees aligned groups plus Security & System at the bottom without personal group changes
     $this->actingAs($superAdmin);

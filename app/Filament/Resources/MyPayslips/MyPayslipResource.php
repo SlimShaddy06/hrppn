@@ -7,7 +7,6 @@ namespace App\Filament\Resources\MyPayslips;
 use App\Enums\PayrollStatus;
 use App\Enums\SystemRole;
 use App\Filament\Resources\MyPayslips\Pages\ListMyPayslips;
-use App\Models\Employee;
 use App\Models\PayrollItem;
 use App\Models\User;
 use App\Support\MoneyHelper;
@@ -63,10 +62,7 @@ class MyPayslipResource extends Resource
             return true;
         }
 
-        return Employee::query()
-            ->withoutGlobalScope('branch')
-            ->where('user_id', $user->getKey())
-            ->exists();
+        return $user->hasLinkedEmployee();
     }
 
     public static function canCreate(): bool

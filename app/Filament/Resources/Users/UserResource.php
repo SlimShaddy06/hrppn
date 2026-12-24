@@ -61,6 +61,11 @@ class UserResource extends Resource
         return __('hrppn.nav.groups.security');
     }
 
+    public static function canViewAny(): bool
+    {
+        return parent::canViewAny() && User::isCurrentSuperAdmin();
+    }
+
     public static function shouldRegisterNavigation(): bool
     {
         return parent::shouldRegisterNavigation() && User::isCurrentSuperAdmin();

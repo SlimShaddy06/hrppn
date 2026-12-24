@@ -10,7 +10,6 @@ use App\Enums\SystemRole;
 use App\Filament\Resources\MyOvertimes\Pages\CreateMyOvertime;
 use App\Filament\Resources\MyOvertimes\Pages\ListMyOvertimes;
 use App\Filament\Resources\OvertimeRequests\OvertimeRequestResource;
-use App\Models\Employee;
 use App\Models\Employment;
 use App\Models\OvertimeRequest;
 use App\Models\User;
@@ -79,10 +78,7 @@ class MyOvertimeResource extends Resource
             return true;
         }
 
-        return Employee::query()
-            ->withoutGlobalScope('branch')
-            ->where('user_id', $user->getKey())
-            ->exists();
+        return $user->hasLinkedEmployee();
     }
 
     public static function canEdit(Model $record): bool

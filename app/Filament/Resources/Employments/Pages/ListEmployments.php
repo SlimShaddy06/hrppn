@@ -13,6 +13,7 @@ use App\Filament\Resources\Employments\EmploymentResource;
 use App\Imports\EmployeesImport;
 use App\Models\Branch;
 use App\Models\Employment;
+use App\Support\HrppnCache;
 use App\Support\MoneyHelper;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
@@ -26,6 +27,8 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -33,6 +36,20 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class ListEmployments extends ListRecords
 {
     protected static string $resource = EmploymentResource::class;
+
+    /**
+     * @return Builder<Model>|null
+     */
+    protected function getTableQuery(): ?Builder
+    {
+        return parent::getTableQuery()?->with([
+            'branch:id,code,name,type',
+            'department:id,name_ms,name_en',
+            'position:id,name_ms,name_en',
+            'employmentType:id,name_ms,name_en',
+            'employee:id,user_id,full_name,ic_no,photo_path',
+        ]);
+    }
 
     /**
      * @return array<string, Tab>
@@ -43,30 +60,52 @@ class ListEmployments extends ListRecords
             return [];
         }
 
-        $branches = Branch::query()
-            ->where('is_active', true)
-            ->orderByRaw("CASE WHEN type = 'PPN' THEN 0 ELSE 1 END")
-            ->orderBy('code')
-            ->get();
+        $cacheKey = sprintf('hrppn:employments_tabs:v%d', HrppnCache::referenceVersion());
 
-        $counts = Employment::query()
-            ->withoutGlobalScope('branch')
-            ->where('is_archived', false)
-            ->selectRaw('branch_id, count(*) as aggregate')
-            ->groupBy('branch_id')
-            ->pluck('aggregate', 'branch_id');
+        /** @var array{branches: list<array{id: int, code: string}>, counts: array<int, int>} $cached */
+        $cached = Cache::remember($cacheKey, HrppnCache::REFERENCE_TTL_SECONDS, static function (): array {
+            $branches = Branch::query()
+                ->select(['id', 'code', 'type'])
+                ->where('is_active', true)
+                ->orderByRaw("CASE WHEN type = 'PPN' THEN 0 ELSE 1 END")
+                ->orderBy('code')
+                ->get()
+                ->map(static fn (Branch $branch): array => [
+                    'id' => (int) $branch->getKey(),
+                    'code' => $branch->code,
+                ])
+                ->all();
+
+            $counts = Employment::query()
+                ->withoutGlobalScope('branch')
+                ->where('is_archived', false)
+                ->selectRaw('branch_id, count(*) as aggregate')
+                ->groupBy('branch_id')
+                ->pluck('aggregate', 'branch_id')
+                ->map(static fn (mixed $v): int => (int) $v)
+                ->all();
+
+            return [
+                'branches' => $branches,
+                'counts' => $counts,
+            ];
+        });
 
         $tabs = [];
+        $totalCount = 0;
 
-        foreach ($branches as $branch) {
-            $branchId = $branch->getKey();
-            $tabs[$branch->code] = Tab::make($branch->code)
-                ->badge((int) ($counts[$branchId] ?? 0))
+        foreach ($cached['branches'] as $branch) {
+            $branchId = $branch['id'];
+            $count = (int) ($cached['counts'][$branchId] ?? 0);
+            $totalCount += $count;
+
+            $tabs[$branch['code']] = Tab::make($branch['code'])
+                ->badge($count)
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('branch_id', $branchId));
         }
 
         $tabs['all'] = Tab::make(__('hrppn.common.all'))
-            ->badge((int) $counts->sum());
+            ->badge($totalCount);
 
         return $tabs;
     }

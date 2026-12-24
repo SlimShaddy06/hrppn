@@ -962,3 +962,77 @@ tr:hover .hrppn-table-avatar {
 .dark .hrppn-staff-form .fi-fo-field-wrp-label span {
     color: #e2e8f0;
 }
+
+/* =====================================================================
+   Page Navigation & Table Loading Skeletons
+   ===================================================================== */
+@keyframes hrppn-shimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+@keyframes hrppn-skeleton-fade {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.hrppn-page-skeleton {
+    display: none;
+}
+
+html.hrppn-is-navigating #fi-main-content {
+    position: relative;
+}
+
+html.hrppn-is-navigating #fi-main-content > *:not(#hrppn-page-skeleton) {
+    display: none !important;
+}
+
+html.hrppn-is-navigating #hrppn-page-skeleton {
+    display: block;
+    padding-top: 1.5rem;
+    padding-bottom: 2rem;
+    animation: hrppn-skeleton-fade 220ms ease-out;
+}
+
+.hrppn-skel-bar {
+    background: linear-gradient(
+        90deg,
+        #e6ebf3 25%,
+        #f3f6fb 42%,
+        #e6ebf3 65%
+    );
+    background-size: 400% 100%;
+    animation: hrppn-shimmer 2.8s ease-in-out infinite;
+}
+
+.dark .hrppn-skel-bar {
+    background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.05) 25%,
+        rgba(255, 255, 255, 0.1) 42%,
+        rgba(255, 255, 255, 0.05) 65%
+    );
+    background-size: 400% 100%;
+}
+
+.fi-ta-content-loading {
+    opacity: 0.6;
+    pointer-events: none;
+    transition: opacity 220ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hrppn-skel-bar,
+    html.hrppn-is-navigating #hrppn-page-skeleton {
+        animation: none;
+    }
+}

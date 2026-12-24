@@ -9,7 +9,6 @@ use App\Enums\LeaveStatus;
 use App\Enums\SystemRole;
 use App\Filament\Resources\MyLeaves\Pages\CreateMyLeave;
 use App\Filament\Resources\MyLeaves\Pages\ListMyLeaves;
-use App\Models\Employee;
 use App\Models\Employment;
 use App\Models\LeaveApplication;
 use App\Models\LeaveEntitlement;
@@ -93,10 +92,7 @@ class MyLeaveResource extends Resource
             return true;
         }
 
-        return Employee::query()
-            ->withoutGlobalScope('branch')
-            ->where('user_id', $user->getKey())
-            ->exists();
+        return $user->hasLinkedEmployee();
     }
 
     public static function canEdit(Model $record): bool

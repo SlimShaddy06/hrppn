@@ -36,14 +36,15 @@ class SyncStaffUserAccountAction
             throw new LogicException(__('hrppn.errors.branch_not_found'));
         }
 
-        $roleName = $this->sanitizeRoleName(
-            requestedRole: is_string($data['role_name'] ?? null) ? $data['role_name'] : SystemRole::Staff->value,
-            branch: $branch,
-            actor: $actor,
-        );
+        $requestedRole = is_string($data['role_name'] ?? null) && $data['role_name'] !== ''
+            ? $data['role_name']
+            : null;
+        $roleName = $requestedRole !== null
+            ? $this->sanitizeRoleName($requestedRole, $branch, $actor)
+            : null;
         $isActive = (bool) ($data['is_active'] ?? true);
 
-        return DB::transaction(function () use ($employment, $branch, $data, $roleName, $isActive): User {
+        return DB::transaction(function () use ($employment, $branch, $data, $roleName, $isActive, $actor): User {
             $employee = $employment->employee;
             $mode = is_string($data['mode'] ?? null) && $data['mode'] !== ''
                 ? $data['mode']
@@ -54,6 +55,10 @@ class SyncStaffUserAccountAction
                 /** @var User $user */
                 $user = User::query()->findOrFail($existingId);
 
+                if ($user->isSuperAdmin() && ! $actor->isSuperAdmin()) {
+                    throw new LogicException(__('hrppn.errors.unauthorized'));
+                }
+
                 Employee::query()
                     ->where('user_id', $user->getKey())
                     ->whereKeyNot($employee->getKey())
@@ -62,6 +67,10 @@ class SyncStaffUserAccountAction
                 $user->forceFill(['is_active' => $isActive])->save();
             } else {
                 $user = $employee->user;
+                if ($user instanceof User && $user->isSuperAdmin() && ! $actor->isSuperAdmin()) {
+                    throw new LogicException(__('hrppn.errors.unauthorized'));
+                }
+
                 $resolvedEmail = mb_strtolower(trim((string) ($data['email'] ?? '')));
                 if ($resolvedEmail === '' && filled($employee->personal_email)) {
                     $resolvedEmail = mb_strtolower(trim((string) $employee->personal_email));
@@ -104,13 +113,42 @@ class SyncStaffUserAccountAction
             ]);
 
             app(PermissionRegistrar::class)->setPermissionsTeamId($branch->getKey());
-            Role::query()->firstOrCreate([
-                'name' => $roleName,
-                'guard_name' => 'web',
-                'branch_id' => $branch->getKey(),
-            ]);
             $user->unsetRelation('roles')->unsetRelation('permissions');
-            $user->syncRoles([$roleName]);
+
+            $previousRoles = $user->getRoleNames()->values()->all();
+            $effectiveRole = $roleName;
+
+            if ($actor->is($user) && ! $actor->isSuperAdmin() && $previousRoles !== []) {
+                $effectiveRole = null;
+            }
+
+            if ($effectiveRole === null) {
+                if ($previousRoles === []) {
+                    $effectiveRole = SystemRole::Staff->value;
+                }
+            }
+
+            if ($effectiveRole !== null) {
+                Role::query()->firstOrCreate([
+                    'name' => $effectiveRole,
+                    'guard_name' => 'web',
+                    'branch_id' => $branch->getKey(),
+                ]);
+                $user->syncRoles([$effectiveRole]);
+
+                if ($previousRoles !== [$effectiveRole]) {
+                    activity('hrppn')
+                        ->causedBy($actor)
+                        ->performedOn($user)
+                        ->withProperties([
+                            'branch_id' => $branch->getKey(),
+                            'branch_code' => $branch->code,
+                            'previous_roles' => $previousRoles,
+                            'new_role' => $effectiveRole,
+                        ])
+                        ->log('staff_role_updated');
+                }
+            }
 
             app(PermissionRegistrar::class)->forgetCachedPermissions();
             $employee->setRelation('user', $user);

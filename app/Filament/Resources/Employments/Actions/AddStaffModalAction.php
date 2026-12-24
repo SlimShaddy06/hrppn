@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Filament\Resources\Employments\Actions;
 
 use App\Actions\Employee\RegisterStaffAction;
-use App\Actions\Employee\SyncStaffUserAccountAction;
 use App\Enums\EmploymentStatus;
 use App\Enums\SystemRole;
 use App\Filament\Resources\Employments\EmploymentResource;
@@ -48,8 +47,6 @@ final class AddStaffModalAction
             ->modalFooterActionsAlignment(Alignment::Start)
             ->schema(function (): array {
                 $tenant = Filament::getTenant();
-                /** @var User|null $actor */
-                $actor = Auth::user();
                 $defaultEmploymentTypeId = EmploymentType::query()
                     ->where('code', 'PERMANENT')
                     ->value('id');
@@ -197,15 +194,6 @@ final class AddStaffModalAction
                                 ->helperText(__('hrppn.resources.employment.login_account.login_ic_helper'))
                                 ->visible(fn (Get $get): bool => (bool) $get('create_login_account')),
 
-                            Select::make('role_name')
-                                ->label(__('hrppn.resources.employment.quick_create.user_role'))
-                                ->options(fn (): array => $tenant instanceof Branch
-                                    ? SyncStaffUserAccountAction::allowedRoleOptions($tenant, $actor)
-                                    : SystemRole::options())
-                                ->default(SystemRole::Staff->value)
-                                ->required(fn (Get $get): bool => (bool) $get('create_login_account'))
-                                ->visible(fn (Get $get): bool => (bool) $get('create_login_account')),
-
                             TextInput::make('password')
                                 ->label(__('hrppn.resources.user.fields.password'))
                                 ->password()
@@ -244,7 +232,7 @@ final class AddStaffModalAction
                         'name' => (string) $data['full_name'],
                         'email' => $resolvedLoginEmail,
                         'password' => isset($data['password']) ? (string) $data['password'] : null,
-                        'role_name' => isset($data['role_name']) ? (string) $data['role_name'] : SystemRole::Staff->value,
+                        'role_name' => SystemRole::Staff->value,
                         'is_active' => true,
                     ];
                 }

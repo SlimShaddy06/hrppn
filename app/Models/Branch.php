@@ -117,7 +117,7 @@ class Branch extends Model implements HasAvatar, HasCurrentTenantLabel, HasName
 
     public function ensureLogoExistsOnDisk(): void
     {
-        if (blank($this->logo_path) || blank($this->logo_data)) {
+        if (blank($this->logo_path)) {
             return;
         }
 
@@ -126,7 +126,15 @@ class Branch extends Model implements HasAvatar, HasCurrentTenantLabel, HasName
             return;
         }
 
-        $bytes = base64_decode((string) $this->logo_data, true);
+        $logoData = array_key_exists('logo_data', $this->attributes)
+            ? $this->logo_data
+            : self::query()->whereKey($this->getKey())->value('logo_data');
+
+        if (blank($logoData)) {
+            return;
+        }
+
+        $bytes = base64_decode((string) $logoData, true);
         if (is_string($bytes) && $bytes !== '') {
             $disk->put((string) $this->logo_path, $bytes, 'public');
         }

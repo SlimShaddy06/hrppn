@@ -199,6 +199,10 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
+                fn () => view('filament.components.view-mode-switcher'),
+            )
+            ->renderHook(
+                PanelsRenderHook::USER_MENU_BEFORE,
                 fn () => view('filament.components.locale-switcher'),
             )
             ->renderHook(
@@ -210,6 +214,14 @@ class AdminPanelProvider extends PanelProvider
                 fn (): View|string => (! Filament::auth()->check())
                     ? view('filament.components.login-locale-bar')
                     : '',
+            )
+            ->renderHook(
+                PanelsRenderHook::CONTENT_START,
+                fn (): View => view('filament.components.page-skeleton'),
+            )
+            ->renderHook(
+                PanelsRenderHook::SCRIPTS_AFTER,
+                fn (): View => view('filament.components.navigation-skeleton-script'),
             )
             ->middleware([
                 DisableBladeIconComponents::class,

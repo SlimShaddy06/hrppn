@@ -200,7 +200,7 @@ class Employee extends Model
 
     public function ensurePhotoExistsOnDisk(): void
     {
-        if (blank($this->photo_path) || blank($this->photo_data)) {
+        if (blank($this->photo_path)) {
             return;
         }
 
@@ -209,7 +209,15 @@ class Employee extends Model
             return;
         }
 
-        $bytes = base64_decode((string) $this->photo_data, true);
+        $photoData = array_key_exists('photo_data', $this->attributes)
+            ? $this->photo_data
+            : self::query()->withoutGlobalScope('branch')->whereKey($this->getKey())->value('photo_data');
+
+        if (blank($photoData)) {
+            return;
+        }
+
+        $bytes = base64_decode((string) $photoData, true);
         if (is_string($bytes) && $bytes !== '') {
             $disk->put((string) $this->photo_path, $bytes, 'public');
         }

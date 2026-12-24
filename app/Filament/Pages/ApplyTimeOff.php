@@ -6,7 +6,6 @@ namespace App\Filament\Pages;
 
 use App\Enums\HalfDayPeriod;
 use App\Enums\LeaveStatus;
-use App\Models\Employee;
 use App\Models\Employment;
 use App\Models\LeaveApplication;
 use App\Models\LeaveEntitlement;
@@ -69,14 +68,8 @@ class ApplyTimeOff extends Page
     {
         /** @var User|null $user */
         $user = Auth::user();
-        if ($user === null) {
-            return false;
-        }
 
-        return Employee::query()
-            ->withoutGlobalScope('branch')
-            ->where('user_id', $user->getKey())
-            ->exists();
+        return $user instanceof User && $user->hasLinkedEmployee();
     }
 
     public function mount(): void

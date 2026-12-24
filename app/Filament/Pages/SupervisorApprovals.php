@@ -15,6 +15,8 @@ use App\Models\OvertimeRequest;
 use App\Models\User;
 use App\Services\Claim\ClaimService;
 use App\Services\Leave\LeaveApplicationService;
+use App\Support\BranchContext;
+use App\Support\HrppnCache;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -22,6 +24,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 
 class SupervisorApprovals extends Page
@@ -63,24 +66,45 @@ class SupervisorApprovals extends Page
      */
     public static function subordinateEmploymentIds(User $user): Collection
     {
-        $ownEmploymentIds = Employment::query()
-            ->withoutGlobalScope('branch')
-            ->where('is_archived', false)
-            ->whereHas('employee', fn (Builder $q): Builder => $q->where('user_id', $user->getKey()))
-            ->pluck('id');
-
-        if ($ownEmploymentIds->isEmpty()) {
+        if (! $user->hasLinkedEmployee()) {
             return collect();
         }
 
-        return Employment::query()
-            ->where('is_archived', false)
-            ->where('status', EmploymentStatus::Active->value)
-            ->where(function (Builder $query) use ($ownEmploymentIds): void {
-                $query->whereIn('supervisor_employment_id', $ownEmploymentIds)
-                    ->orWhereIn('acting_supervisor_employment_id', $ownEmploymentIds);
-            })
-            ->pluck('id');
+        $branchId = app(BranchContext::class)->id() ?? 0;
+        $userId = (int) $user->getKey();
+        $cacheKey = sprintf(
+            'hrppn:subordinates:u%d:b%d:uv%d:rv%d',
+            $userId,
+            $branchId,
+            HrppnCache::userVersion($userId),
+            HrppnCache::referenceVersion(),
+        );
+
+        /** @var list<int> $ids */
+        $ids = Cache::remember($cacheKey, HrppnCache::REFERENCE_TTL_SECONDS, static function () use ($userId): array {
+            $ownEmploymentIds = Employment::query()
+                ->withoutGlobalScope('branch')
+                ->where('is_archived', false)
+                ->whereHas('employee', fn (Builder $q): Builder => $q->where('user_id', $userId))
+                ->pluck('id');
+
+            if ($ownEmploymentIds->isEmpty()) {
+                return [];
+            }
+
+            return Employment::query()
+                ->where('is_archived', false)
+                ->where('status', EmploymentStatus::Active->value)
+                ->where(function (Builder $query) use ($ownEmploymentIds): void {
+                    $query->whereIn('supervisor_employment_id', $ownEmploymentIds)
+                        ->orWhereIn('acting_supervisor_employment_id', $ownEmploymentIds);
+                })
+                ->pluck('id')
+                ->map(static fn (mixed $id): int => (int) $id)
+                ->all();
+        });
+
+        return collect($ids);
     }
 
     public function approveLeave(int $id): void

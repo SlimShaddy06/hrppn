@@ -13,7 +13,6 @@ use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -31,8 +30,18 @@ class SetBranchContext
             $user = Auth::user();
 
             if ($user instanceof User) {
+                $registrar = app(PermissionRegistrar::class);
+                $previousTeamId = $registrar->getPermissionsTeamId();
                 $teamId = $this->resolveEffectiveTeamId($user, $tenant);
-                $user->unsetRelation('roles')->unsetRelation('permissions');
+
+                if ($previousTeamId !== $teamId) {
+                    if ($user->relationLoaded('roles')) {
+                        $user->unsetRelation('roles');
+                    }
+                    if ($user->relationLoaded('permissions')) {
+                        $user->unsetRelation('permissions');
+                    }
+                }
             }
 
             app(PermissionRegistrar::class)->setPermissionsTeamId($teamId);
@@ -45,14 +54,7 @@ class SetBranchContext
 
     protected function resolveEffectiveTeamId(User $user, Branch $tenant): int
     {
-        $tableNames = config('permission.table_names');
-        $hasDirectRoleInTenant = DB::table($tableNames['model_has_roles'])
-            ->where('model_type', $user->getMorphClass())
-            ->where('model_id', $user->getKey())
-            ->where('branch_id', $tenant->getKey())
-            ->exists();
-
-        if ($hasDirectRoleInTenant) {
+        if ($user->hasDirectRoleInBranch((int) $tenant->getKey())) {
             return $tenant->getKey();
         }
 

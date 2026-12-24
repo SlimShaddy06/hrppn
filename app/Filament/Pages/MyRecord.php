@@ -14,7 +14,6 @@ use App\Enums\PayrollStatus;
 use App\Models\AttendanceLog;
 use App\Models\Claim;
 use App\Models\ClaimType;
-use App\Models\Employee;
 use App\Models\Employment;
 use App\Models\LeaveApplication;
 use App\Models\LeaveType;
@@ -89,14 +88,8 @@ class MyRecord extends Page
     {
         /** @var User|null $user */
         $user = Auth::user();
-        if ($user === null) {
-            return false;
-        }
 
-        return Employee::query()
-            ->withoutGlobalScope('branch')
-            ->where('user_id', $user->getKey())
-            ->exists();
+        return $user instanceof User && $user->hasLinkedEmployee();
     }
 
     public function mount(): void

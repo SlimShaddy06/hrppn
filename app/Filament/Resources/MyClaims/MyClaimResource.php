@@ -11,7 +11,6 @@ use App\Filament\Resources\MyClaims\Pages\CreateMyClaim;
 use App\Filament\Resources\MyClaims\Pages\ListMyClaims;
 use App\Models\Claim;
 use App\Models\ClaimType;
-use App\Models\Employee;
 use App\Models\Employment;
 use App\Models\User;
 use App\Services\Claim\ClaimService;
@@ -86,10 +85,7 @@ class MyClaimResource extends Resource
             return true;
         }
 
-        return Employee::query()
-            ->withoutGlobalScope('branch')
-            ->where('user_id', $user->getKey())
-            ->exists();
+        return $user->hasLinkedEmployee();
     }
 
     public static function canEdit(Model $record): bool

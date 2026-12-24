@@ -459,7 +459,6 @@ it('provisions leave types, leave policies, and claim types for new branches so 
             'current_basic_salary_rm' => '2200.00',
             'create_login_account' => true,
             'email' => 'staf1.dungun@ppn.test',
-            'role_name' => SystemRole::Staff->value,
             'password' => 'StafDungun@2026!',
             'password_confirmation' => 'StafDungun@2026!',
         ])

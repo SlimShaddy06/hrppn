@@ -121,6 +121,10 @@ class EmployeeSeeder extends Seeder
             ->keyBy(fn (Position $position): string => $position->department_id.'||'.$position->name_ms.'||'.$position->grade_id)
             ->all();
 
+        $hrPpnUserId = User::query()
+            ->where('email', 'hrppn@ppn.test')
+            ->value('id');
+
         $banks = ['Maybank', 'CIMB Bank', 'Bank Islam', 'RHB Bank'];
 
         foreach ($ppnStaff as $index => $row) {
@@ -139,7 +143,7 @@ class EmployeeSeeder extends Seeder
             $hasZakat = $religion === 'Islam' && ($index % 2 === 0);
 
             $employee = $this->upsertEmployee([
-                'user_id' => null,
+                'user_id' => $row['staff_no'] === 'HR002' ? $hrPpnUserId : null,
                 'full_name' => $row['full_name'],
                 'ic_no' => $row['ic_no'],
                 'date_of_birth' => MalaysianIcParser::extractDateOfBirth($row['ic_no'])?->toDateString() ?? '1990-01-01',

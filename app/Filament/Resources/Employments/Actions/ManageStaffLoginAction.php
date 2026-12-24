@@ -57,6 +57,11 @@ final class ManageStaffLoginAction
                     return false;
                 }
 
+                $linkedUser = $record->employee->user;
+                if ($linkedUser instanceof User && $linkedUser->isSuperAdmin() && ! $actor->isSuperAdmin()) {
+                    return false;
+                }
+
                 return $actor->can('Create:User') || $actor->can('Update:User');
             })
             ->fillForm(function () use ($resolveRecord): array {
@@ -95,6 +100,10 @@ final class ManageStaffLoginAction
                 $linkedUser = $employee->user;
                 /** @var User|null $actor */
                 $actor = Auth::user();
+                $isSelfNonSuperAdmin = $linkedUser instanceof User
+                    && $actor instanceof User
+                    && $actor->is($linkedUser)
+                    && ! $actor->isSuperAdmin();
 
                 return [
                     Radio::make('mode')
@@ -110,12 +119,13 @@ final class ManageStaffLoginAction
 
                     Select::make('existing_user_id')
                         ->label(__('hrppn.resources.employment.login_account.existing_user'))
-                        ->options(function () use ($record, $employee): array {
+                        ->options(function () use ($record, $employee, $actor): array {
                             return User::query()
                                 ->whereHas('branches', fn ($q) => $q->whereKey($record->branch_id))
                                 ->whereDoesntHave('employee', fn ($q) => $q->whereKeyNot($employee->getKey()))
                                 ->orderBy('name')
                                 ->get()
+                                ->filter(fn (User $u): bool => $actor?->isSuperAdmin() === true || ! $u->isSuperAdmin())
                                 ->mapWithKeys(fn (User $u): array => [$u->getKey() => "{$u->name} ({$u->email})"])
                                 ->all();
                         })
@@ -170,7 +180,9 @@ final class ManageStaffLoginAction
                             : SystemRole::options())
                         ->default(SystemRole::Staff->value)
                         ->helperText(__('hrppn.resources.employment.login_account.role_helper'))
-                        ->required(),
+                        ->disabled($isSelfNonSuperAdmin)
+                        ->dehydrated(! $isSelfNonSuperAdmin)
+                        ->required(! $isSelfNonSuperAdmin),
 
                     Toggle::make('is_active')
                         ->label(__('hrppn.resources.employment.login_account.is_active'))

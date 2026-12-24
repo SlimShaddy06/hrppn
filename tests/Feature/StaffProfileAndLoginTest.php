@@ -102,7 +102,6 @@ it('allows HR to create and link a staff login account from employment page unlo
             'name' => $employment->employee->full_name,
             'email' => $loginEmail,
             'password' => 'StafPpn@2026!',
-            'role_name' => SystemRole::Staff->value,
             'is_active' => true,
         ])
         ->assertHasNoActionErrors();
@@ -173,7 +172,6 @@ it('auto-populates staff profile personal_email and displays NRIC when PPK/PPN a
             'name' => $employment->employee->full_name,
             'email' => $profileEmail,
             'password' => 'StafAuto@2026!',
-            'role_name' => SystemRole::Staff->value,
             'is_active' => true,
         ])
         ->callMountedAction()
@@ -304,7 +302,9 @@ it('registers a new staff member and optional login account through the popup mo
     $employmentType = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
 
     Livewire::test(ListEmployments::class)
-        ->callAction('addStaff', data: [
+        ->mountAction('addStaff')
+        ->assertDontSee(__('hrppn.resources.employment.quick_create.user_role'))
+        ->setActionData([
             'full_name' => 'Muhammad Amin bin Salleh',
             'ic_no' => '950819-11-5331',
             'phone' => '019-7778899',
@@ -317,10 +317,10 @@ it('registers a new staff member and optional login account through the popup mo
             'status' => 'active',
             'create_login_account' => true,
             'email' => 'amin.besut@ppn.test',
-            'role_name' => SystemRole::Staff->value,
             'password' => 'AminBesut@2026!',
             'password_confirmation' => 'AminBesut@2026!',
         ])
+        ->callMountedAction()
         ->assertHasNoActionErrors();
 
     /** @var Employment $created */
@@ -334,6 +334,8 @@ it('registers a new staff member and optional login account through the popup mo
 
     /** @var User $newStaffUser */
     $newStaffUser = $created->employee->user;
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+    expect($newStaffUser->hasRole(SystemRole::Staff->value))->toBeTrue();
     $this->actingAs($newStaffUser);
     Filament::setTenant($besut);
     app(BranchContext::class)->setBranch($besut);
@@ -446,4 +448,87 @@ it('renders staff profile sections full width inside the right card without half
     expect($listHtml)
         ->toContain('hrppn-table-avatar')
         ->toContain('data:image/svg+xml');
+});
+
+it('preserves existing admin role on staff login reset and restricts /users page to super admin only', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var Employment $employment */
+    $employment = Employment::query()
+        ->withoutGlobalScope('branch')
+        ->where('branch_id', $besut->getKey())
+        ->whereHas('employee', fn ($q) => $q->where('user_id', $besutAdmin->getKey()))
+        ->firstOrFail();
+
+    // Non-SuperAdmin cannot access /users directly; admin management is SuperAdmin-only
+    $this->actingAs($besutAdmin)
+        ->get("/admin/{$besut->code}/users")
+        ->assertForbidden();
+
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    Livewire::test(EditEmployment::class, ['record' => $employment->getRouteKey()])
+        ->mountAction('manageStaffLogin')
+        ->setActionData([
+            'password' => 'ResetKeepRole@2026!',
+        ])
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+
+    $freshAdmin = $besutAdmin->fresh();
+    expect(Hash::check('ResetKeepRole@2026!', $freshAdmin->password))->toBeTrue();
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+    expect($freshAdmin->hasRole(SystemRole::BranchAdmin->value))->toBeTrue();
+});
+
+it('allows branch admin to appoint own-branch staff as assistant branch admin via manageStaffLogin without cross-branch or super admin escalation', function (): void {
+    /** @var Branch $besut */
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    /** @var User $besutAdmin */
+    $besutAdmin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    $besutAdmin->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    /** @var Employment $staffEmployment */
+    $staffEmployment = Employment::query()
+        ->withoutGlobalScope('branch')
+        ->where('branch_id', $besut->getKey())
+        ->whereHas('employee', fn ($q) => $q->whereNull('user_id'))
+        ->orderBy('id')
+        ->firstOrFail();
+
+    $this->actingAs($besutAdmin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($besut);
+    app(BranchContext::class)->setBranch($besut);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+
+    $allowedOptions = SyncStaffUserAccountAction::allowedRoleOptions($besut, $besutAdmin);
+    expect(array_keys($allowedOptions))->toEqualCanonicalizing([
+        SystemRole::BranchAdmin->value,
+        SystemRole::Staff->value,
+    ]);
+
+    Livewire::test(EditEmployment::class, ['record' => $staffEmployment->getRouteKey()])
+        ->callAction('manageStaffLogin', data: [
+            'mode' => 'create',
+            'name' => $staffEmployment->employee->full_name,
+            'email' => 'pembantu.admin.bst@ppn.test',
+            'password' => 'Pembantu@2026!',
+            'role_name' => SystemRole::BranchAdmin->value,
+            'is_active' => true,
+        ])
+        ->assertHasNoActionErrors();
+
+    /** @var User $promoted */
+    $promoted = User::query()->where('email', 'pembantu.admin.bst@ppn.test')->firstOrFail();
+    app(PermissionRegistrar::class)->setPermissionsTeamId($besut->getKey());
+    expect($promoted->hasRole(SystemRole::BranchAdmin->value))->toBeTrue();
+    expect($promoted->isSuperAdmin())->toBeFalse();
 });

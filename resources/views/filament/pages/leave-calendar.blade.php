@@ -30,7 +30,26 @@
                 </div>
             </div>
 
-            <div class="overflow-x-auto p-4">
+            <div class="relative overflow-x-auto p-4">
+                <div
+                    wire:loading.delay.shortest
+                    wire:target="previousMonth,nextMonth,currentMonth"
+                    aria-hidden="true"
+                    class="absolute inset-0 z-10 bg-white/85 p-4 backdrop-blur-[1px] dark:bg-[#202530]/85"
+                >
+                    <div class="flex flex-col gap-2">
+                        @for ($w = 0; $w < 5; $w++)
+                            <div class="grid min-w-[740px] grid-cols-7 gap-2">
+                                @for ($d = 0; $d < 7; $d++)
+                                    <div class="h-20 rounded border border-[#dfe4f1] p-2 dark:border-white/10">
+                                        <div class="hrppn-skel-bar h-4 w-6 rounded-full"></div>
+                                        <div class="hrppn-skel-bar mt-2 h-3 w-full rounded"></div>
+                                    </div>
+                                @endfor
+                            </div>
+                        @endfor
+                    </div>
+                </div>
                 <div class="min-w-[740px]">
                     <div class="grid grid-cols-7 border-b border-[#dfe4f1] bg-[#f8f9fc] text-center text-xs font-bold text-[#092963] dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
                         @foreach (['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as $dayKey)

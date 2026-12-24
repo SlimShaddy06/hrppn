@@ -87,14 +87,7 @@ class MyProfile extends Page
         /** @var User|null $user */
         $user = Auth::user();
 
-        if ($user === null) {
-            return false;
-        }
-
-        return Employee::query()
-            ->withoutGlobalScope('branch')
-            ->where('user_id', $user->getKey())
-            ->exists();
+        return $user instanceof User && $user->hasLinkedEmployee();
     }
 
     public function setActiveSection(string $section): void

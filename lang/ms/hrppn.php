@@ -696,7 +696,7 @@ return [
                 'password_new' => 'Kata Laluan Log Masuk (min. 10 aksara)',
                 'password_reset' => 'Kata Laluan Baharu (kosongkan jika tidak mahu tukar)',
                 'password_helper' => 'Minimum 10 aksara termasuk huruf besar, huruf kecil, nombor dan simbol.',
-                'role_helper' => 'Pilih peranan "User" untuk staf biasa supaya hanya nampak menu peribadi (Slip Gaji, Claim, Check-In, Cuti, Profil).',
+                'role_helper' => 'Pilih peranan Staf (ESS) atau lantik staf cawangan ini sebagai Pentadbir pembantu untuk membantu mengurus cawangan sendiri.',
                 'is_active' => 'Benarkan Log Masuk (Aktif)',
                 'saved_notice' => 'Akaun log masuk staf berjaya dikemaskini (:email).',
                 'unlinked_notice' => 'Pautan akaun log masuk telah diputuskan.',
@@ -707,8 +707,8 @@ return [
                 'submit_button' => 'Tambah Staf',
                 'personal_section' => 'Maklumat Peribadi & Perkhidmatan',
                 'personal_section_desc' => 'Sila lengkapkan butiran asas staf baharu. Pastikan semua medan bertanda (*) diisi dengan tepat.',
-                'login_section' => 'Maklumat Log Masuk',
-                'login_section_desc' => 'Cipta akaun log masuk unik untuk staf baharu (akses Slip Gaji, Tuntutan, Cuti & Check-In).',
+                'login_section' => 'Maklumat Log Masuk Staf (ESS)',
+                'login_section_desc' => 'Cipta akaun log masuk Staf untuk akses portal layan diri (Slip Gaji, Tuntutan, Cuti & Check-In).',
                 'create_login_toggle' => 'Sediakan akaun log masuk sekarang',
                 'user_role' => 'Peranan Pengguna',
                 'duplicate_ic_in_branch' => 'No. Kad Pengenalan ini sudah berdaftar di cawangan ini.',
@@ -1673,6 +1673,7 @@ return [
     ],
 
     'errors' => [
+        'unauthorized' => 'Anda tidak mempunyai kebenaran untuk melaksanakan tindakan ini.',
         'branch_not_found' => 'Cawangan rekod tidak ditemui.',
         'archived_employment_readonly' => 'Rekod perkhidmatan yang telah diarkib adalah baca sahaja dan tidak boleh diubah.',
         'invalid_salary_amount' => 'Amaun gaji tidak boleh kurang daripada sifar.',
@@ -2089,5 +2090,11 @@ return [
             'session_expired' => 'Sesi Tamat Tempoh',
             'user_login_failed' => 'Gagal Log Masuk',
         ],
+    ],
+    'view_mode' => [
+        'switch_to_personal' => 'Tukar ke Akaun Sendiri',
+        'switch_to_admin' => 'Tukar ke Akaun Admin',
+        'switch_to_personal_hint' => 'Beralih ke paparan portal layan diri staf (Slip Gaji, Cuti, Tuntutan, Kehadiran).',
+        'switch_to_admin_hint' => 'Kembali ke paparan pentadbiran cawangan.',
     ],
 ];

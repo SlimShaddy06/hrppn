@@ -50,6 +50,7 @@ use App\Models\ServiceEvent;
 use App\Models\Tp1Declaration;
 use App\Models\User;
 use App\Support\BranchContext;
+use App\Support\HrppnCache;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -63,6 +64,7 @@ use Filament\Pages\Dashboard as BaseDashboard;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 
 class Dashboard extends BaseDashboard
 {
@@ -169,10 +171,7 @@ class Dashboard extends BaseDashboard
         /** @var User|null $user */
         $user = Auth::user();
 
-        return $user !== null && ($user->isStateWideUser() || $user->hasRole([
-            SystemRole::HrPpn->value,
-            SystemRole::BranchAdmin->value,
-        ]));
+        return $user !== null && $user->isInAdminViewMode();
     }
 
     /**
@@ -186,15 +185,11 @@ class Dashboard extends BaseDashboard
         $tenant = Filament::getTenant();
 
         $now = CarbonImmutable::now('Asia/Kuala_Lumpur');
-        $isHqView = $user !== null
+        $isAdminView = $user !== null && $user->isInAdminViewMode();
+        $isHqView = $isAdminView
             && $user->isStateWideUser()
             && $tenant instanceof Branch
             && $tenant->type === BranchType::PPN;
-
-        $isAdminView = $user !== null && ($user->isStateWideUser() || $user->hasRole([
-            SystemRole::HrPpn->value,
-            SystemRole::BranchAdmin->value,
-        ]));
 
         $greetingKey = match (true) {
             $now->hour < 12 => 'hrppn.dashboard.greeting_morning',
@@ -208,19 +203,37 @@ class Dashboard extends BaseDashboard
         $weekStart = $now->startOfWeek()->addWeeks($this->weekOffset);
         $weekEnd = $weekStart->endOfWeek();
         $weekendDays = $tenant instanceof Branch ? $tenant->weekend_days : ['friday', 'saturday'];
+        $branchId = $tenant instanceof Branch ? (int) $tenant->getKey() : null;
+        $dashVersion = HrppnCache::dashboardVersion($isHqView ? null : $branchId);
+        $locale = app()->getLocale();
 
-        $calendarDays = $this->buildCalendarDays(
-            weekStart: $weekStart,
-            weekendDays: $weekendDays,
-            isHqView: $isHqView,
-            isAdminView: $isAdminView,
-            branchId: $tenant instanceof Branch ? $tenant->getKey() : null,
+        $calendarCacheKey = sprintf(
+            'hrppn:dash:cal:v2:s%s:v%d:w%s:t%s:a%d:l%s:we%s',
+            $isHqView ? 'hq' : 'b'.($branchId ?? 0),
+            $dashVersion,
+            $weekStart->toDateString(),
+            $now->toDateString(),
+            $isAdminView ? 1 : 0,
+            $locale,
+            md5(json_encode($weekendDays) ?: ''),
+        );
+
+        $calendarDays = Cache::remember(
+            $calendarCacheKey,
+            HrppnCache::DASHBOARD_TTL_SECONDS,
+            fn (): array => $this->buildCalendarDays(
+                weekStart: $weekStart,
+                weekendDays: $weekendDays,
+                isHqView: $isHqView,
+                isAdminView: $isAdminView,
+                branchId: $branchId,
+            ),
         );
 
         if (! $isAdminView) {
             $linkedEmployment = $user !== null
                 ? Employment::query()
-                    ->with(['employee', 'department', 'position', 'employmentType'])
+                    ->with(['employee:id,user_id,full_name', 'department:id,name_ms,name_en', 'position:id,name_ms,name_en', 'employmentType:id,name_ms,name_en'])
                     ->where('is_archived', false)
                     ->whereHas('employee', fn ($q) => $q->where('user_id', $user->getKey()))
                     ->first()
@@ -229,7 +242,7 @@ class Dashboard extends BaseDashboard
             $latestPayslip = $user !== null
                 ? PayrollItem::query()
                     ->withoutGlobalScope('branch')
-                    ->with(['payrollRun', 'branch'])
+                    ->with(['payrollRun:id,year,month,run_type,status', 'branch:id,code,name'])
                     ->whereHas('employee', fn ($q) => $q->where('user_id', $user->getKey()))
                     ->whereHas('payrollRun', fn ($q) => $q->whereIn('status', [
                         PayrollStatus::Approved->value,
@@ -275,75 +288,106 @@ class Dashboard extends BaseDashboard
             ];
         }
 
-        // 1. Total Staff & Vertical Bar Chart (by PPK in HQ view, or by Department in PPK view)
-        $employmentBaseQuery = Employment::query()->where('is_archived', false);
-        if ($isHqView) {
-            $employmentBaseQuery->withoutGlobalScope('branch');
+        $approvalDefinitions = $this->approvalTileDefinitions();
+        $visibleApprovalKeys = [];
+        foreach ($approvalDefinitions as $item) {
+            if ($item['resource']::canViewAny()) {
+                $visibleApprovalKeys[] = $item['key'];
+            }
         }
 
-        $totalEmployments = (clone $employmentBaseQuery)->count();
-        $activeStaffCount = (clone $employmentBaseQuery)->where('status', EmploymentStatus::Active->value)->count();
-        $unpaidLeaveCount = (clone $employmentBaseQuery)->where('status', EmploymentStatus::UnpaidLeave->value)->count();
-        $otherStatusCount = max(0, $totalEmployments - $activeStaffCount - $unpaidLeaveCount);
+        $adminMetricsKey = sprintf(
+            'hrppn:dash:admin:s%s:v%d:t%s:l%s:ak%s',
+            $isHqView ? 'hq' : 'b'.($branchId ?? 0),
+            $dashVersion,
+            $now->toDateString(),
+            $locale,
+            md5(implode(',', $visibleApprovalKeys)),
+        );
 
-        $barData = $this->buildStaffBreakdownBars($isHqView);
-        $maxBarValue = max(1, (int) collect($barData)->max('count'));
+        /** @var array<string, mixed> $adminMetrics */
+        $adminMetrics = Cache::remember($adminMetricsKey, HrppnCache::DASHBOARD_TTL_SECONDS, function () use ($isHqView, $visibleApprovalKeys): array {
+            $employmentBaseQuery = Employment::query()->where('is_archived', false);
+            if ($isHqView) {
+                $employmentBaseQuery->withoutGlobalScope('branch');
+            }
 
-        // 2. Positions & Employment Type Breakdown
-        $positionQuery = Position::query()->where('is_active', true);
-        if ($isHqView) {
-            $positionQuery->withoutGlobalScope('branch');
-        }
-        $approvedHeadcount = (int) $positionQuery->sum('approved_headcount');
-        $filledHeadcount = (clone $employmentBaseQuery)
-            ->where('status', EmploymentStatus::Active->value)
-            ->whereNotNull('position_id')
-            ->count();
+            $statusRows = (clone $employmentBaseQuery)
+                ->toBase()
+                ->selectRaw('status, COUNT(*) as total_count, SUM(CASE WHEN position_id IS NOT NULL THEN 1 ELSE 0 END) as filled_count')
+                ->groupBy('status')
+                ->get();
 
-        $headcountPct = $approvedHeadcount > 0
-            ? (int) min(100, round(($filledHeadcount / $approvedHeadcount) * 100))
-            : 0;
-        $activeRatePct = $totalEmployments > 0
-            ? (int) min(100, round(($activeStaffCount / $totalEmployments) * 100))
-            : 0;
+            $totalEmployments = 0;
+            $activeStaffCount = 0;
+            $unpaidLeaveCount = 0;
+            $filledHeadcount = 0;
 
-        $employmentTypeBreakdown = $this->buildEmploymentTypeBreakdown($isHqView);
+            foreach ($statusRows as $row) {
+                $rowCount = (int) $row->total_count;
+                $totalEmployments += $rowCount;
 
-        // 3. Recent Events / Audit Feed
-        $recentItems = $this->buildRecentItems($isHqView);
+                if ((string) $row->status === EmploymentStatus::Active->value) {
+                    $activeStaffCount = $rowCount;
+                    $filledHeadcount = (int) $row->filled_count;
+                } elseif ((string) $row->status === EmploymentStatus::UnpaidLeave->value) {
+                    $unpaidLeaveCount = $rowCount;
+                }
+            }
 
-        // 4. Pending Transfers & Upcoming Alerts
-        $alerts = $this->buildPendingAndAlerts($isHqView);
+            $otherStatusCount = max(0, $totalEmployments - $activeStaffCount - $unpaidLeaveCount);
 
-        // 5. Approval Menu Tiles & Pending Counts
-        $approvalTiles = $this->buildApprovalTiles($isHqView);
-        $approvalTotal = array_sum(array_column($approvalTiles, 'count'));
+            $barData = $this->buildStaffBreakdownBars($isHqView);
+            $maxBarValue = max(1, (int) collect($barData)->max('count'));
+
+            $positionQuery = Position::query()->where('is_active', true);
+            if ($isHqView) {
+                $positionQuery->withoutGlobalScope('branch');
+            }
+            $approvedHeadcount = (int) $positionQuery->sum('approved_headcount');
+
+            $headcountPct = $approvedHeadcount > 0
+                ? (int) min(100, round(($filledHeadcount / $approvedHeadcount) * 100))
+                : 0;
+            $activeRatePct = $totalEmployments > 0
+                ? (int) min(100, round(($activeStaffCount / $totalEmployments) * 100))
+                : 0;
+
+            $employmentTypeBreakdown = $this->buildEmploymentTypeBreakdown($isHqView);
+            $recentItems = $this->buildRecentItems($isHqView);
+            $alerts = $this->buildPendingAndAlerts($isHqView);
+            $approvalTiles = $this->buildApprovalTiles($isHqView, $visibleApprovalKeys);
+
+            return [
+                'approvalTiles' => $approvalTiles,
+                'approvalTotal' => array_sum(array_column($approvalTiles, 'count')),
+                'totalStaff' => $activeStaffCount,
+                'totalEmployments' => $totalEmployments,
+                'unpaidLeaveCount' => $unpaidLeaveCount,
+                'otherStatusCount' => $otherStatusCount,
+                'barData' => $barData,
+                'maxBarValue' => $maxBarValue,
+                'approvedHeadcount' => $approvedHeadcount,
+                'filledHeadcount' => $filledHeadcount,
+                'headcountPct' => $headcountPct,
+                'activeRatePct' => $activeRatePct,
+                'employmentTypeBreakdown' => $employmentTypeBreakdown,
+                'recentItems' => $recentItems,
+                'alerts' => $alerts,
+            ];
+        });
 
         return [
+            ...$adminMetrics,
             'isAdminView' => true,
             'isHqView' => $isHqView,
             'greeting' => $greeting,
             'roleLabel' => $roleLabel,
             'tenant' => $tenant,
             'now' => $now,
-            'approvalTiles' => $approvalTiles,
-            'approvalTotal' => $approvalTotal,
-            'totalStaff' => $activeStaffCount,
-            'totalEmployments' => $totalEmployments,
-            'unpaidLeaveCount' => $unpaidLeaveCount,
-            'otherStatusCount' => $otherStatusCount,
-            'barData' => $barData,
-            'maxBarValue' => $maxBarValue,
-            'approvedHeadcount' => $approvedHeadcount,
-            'filledHeadcount' => $filledHeadcount,
-            'headcountPct' => $headcountPct,
-            'activeRatePct' => $activeRatePct,
-            'employmentTypeBreakdown' => $employmentTypeBreakdown,
-            'recentItems' => $recentItems,
             'weekStart' => $weekStart,
             'weekEnd' => $weekEnd,
             'calendarDays' => $calendarDays,
-            'alerts' => $alerts,
             'employmentsUrl' => EmploymentResource::getUrl('index'),
             'positionsUrl' => PositionResource::getUrl('index'),
             'activitiesUrl' => ActivityResource::getUrl('index'),
@@ -500,7 +544,7 @@ class Dashboard extends BaseDashboard
 
     /**
      * @param  array<int, string>  $weekendDays
-     * @return list<array{date: CarbonImmutable, isToday: bool, isRestDay: bool, events: list<array{label: string, color: string}>}>
+     * @return list<array{dateString: string, dateLabel: string, isToday: bool, isRestDay: bool, events: list<array{label: string, color: string}>}>
      */
     protected function buildCalendarDays(CarbonImmutable $weekStart, array $weekendDays, bool $isHqView, bool $isAdminView, ?int $branchId = null): array
     {
@@ -603,13 +647,15 @@ class Dashboard extends BaseDashboard
         }
 
         $days = [];
+        $locale = app()->getLocale();
         for ($i = 0; $i < 7; $i++) {
             $day = $weekStart->addDays($i);
             $daySlug = strtolower($day->englishDayOfWeek);
             $dateKey = $day->toDateString();
 
             $days[] = [
-                'date' => $day,
+                'dateString' => $dateKey,
+                'dateLabel' => $day->locale($locale)->translatedFormat('D d/m'),
                 'isToday' => $dateKey === $todayString,
                 'isRestDay' => in_array($daySlug, $weekendDays, true),
                 'events' => $eventsByDate[$dateKey] ?? [],
@@ -691,12 +737,11 @@ class Dashboard extends BaseDashboard
     }
 
     /**
-     * @return list<array{key: string, label: string, count: int, url: string}>
+     * @return list<array{key: string, label: string, resource: class-string, model: class-string<Model>, status: string}>
      */
-    protected function buildApprovalTiles(bool $isHqView): array
+    protected function approvalTileDefinitions(): array
     {
-        /** @var list<array{key: string, label: string, resource: class-string, model: class-string<Model>, status: string}> $definitions */
-        $definitions = [
+        return [
             [
                 'key' => 'leave',
                 'label' => __('hrppn.dashboard.approval_leave'),
@@ -740,11 +785,22 @@ class Dashboard extends BaseDashboard
                 'status' => Tp1Status::Pending->value,
             ],
         ];
+    }
 
+    /**
+     * @param  list<string>|null  $visibleKeys
+     * @return list<array{key: string, label: string, count: int, url: string}>
+     */
+    protected function buildApprovalTiles(bool $isHqView, ?array $visibleKeys = null): array
+    {
         $tiles = [];
 
-        foreach ($definitions as $item) {
-            if (! $item['resource']::canViewAny()) {
+        foreach ($this->approvalTileDefinitions() as $item) {
+            if ($visibleKeys !== null) {
+                if (! in_array($item['key'], $visibleKeys, true)) {
+                    continue;
+                }
+            } elseif (! $item['resource']::canViewAny()) {
                 continue;
             }
 
