@@ -558,15 +558,14 @@
     border-radius: 9999px;
     background: radial-gradient(
         circle,
-        rgba(var(--color), 1) 0%,
-        rgba(var(--color), 0.55) 36%,
-        rgba(var(--color), 0.12) 66%,
+        rgba(var(--color), 0.95) 0%,
+        rgba(var(--color), 0.55) 20%,
+        rgba(var(--color), 0.22) 44%,
+        rgba(var(--color), 0.06) 68%,
         rgba(var(--color), 0) 100%
     );
-    filter: blur(var(--blur));
     opacity: 0;
     transform: translate3d(0, 0, 0) scale(0.85);
-    will-change: transform, opacity;
     animation: hrppn-dust-drift var(--dur) linear var(--delay) infinite;
 }
 
