@@ -217,6 +217,12 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::SIMPLE_LAYOUT_START,
                 fn (): View|string => (! Filament::auth()->check())
+                    ? view('filament.components.login-dust')
+                    : '',
+            )
+            ->renderHook(
+                PanelsRenderHook::SIMPLE_LAYOUT_START,
+                fn (): View|string => (! Filament::auth()->check())
                     ? view('filament.components.login-locale-bar')
                     : '',
             )

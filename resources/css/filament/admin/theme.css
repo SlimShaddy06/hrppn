@@ -520,6 +520,7 @@
    ===================================================================== */
 .fi-simple-layout {
     position: relative;
+    isolation: isolate;
     min-height: 100dvh;
     padding: 4rem 1.25rem 2rem;
     background-color: #081529;
@@ -531,6 +532,74 @@
     background-position: center center;
     background-repeat: no-repeat;
     background-attachment: fixed;
+}
+
+.fi-simple-main-ctn {
+    position: relative;
+    z-index: 1;
+}
+
+.hrppn-login-dust {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.hrppn-dust-mote {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--size);
+    height: var(--size);
+    margin-left: calc(var(--size) / -2);
+    margin-top: calc(var(--size) / -2);
+    border-radius: 9999px;
+    background: radial-gradient(
+        circle,
+        rgba(var(--color), 1) 0%,
+        rgba(var(--color), 0.55) 36%,
+        rgba(var(--color), 0.12) 66%,
+        rgba(var(--color), 0) 100%
+    );
+    filter: blur(var(--blur));
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.85);
+    will-change: transform, opacity;
+    animation: hrppn-dust-drift var(--dur) linear var(--delay) infinite;
+}
+
+@keyframes hrppn-dust-drift {
+    0% {
+        opacity: 0;
+        transform: translate3d(0, 26px, 0) scale(0.8);
+    }
+    16% {
+        opacity: var(--peak);
+    }
+    38% {
+        transform: translate3d(calc(var(--dx) * 0.46), calc(var(--dy) * 0.34), 0) scale(1.04);
+    }
+    66% {
+        opacity: calc(var(--peak) * 0.78);
+        transform: translate3d(calc(var(--dx) * 0.62), calc(var(--dy) * 0.68), 0) scale(1.1);
+    }
+    84% {
+        opacity: calc(var(--peak) * 0.92);
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(var(--dx), var(--dy), 0) scale(0.86);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hrppn-dust-mote {
+        animation: none;
+        opacity: calc(var(--peak) * 0.65);
+        transform: translate3d(0, 0, 0);
+    }
 }
 
 @media (min-width: 1024px) {
