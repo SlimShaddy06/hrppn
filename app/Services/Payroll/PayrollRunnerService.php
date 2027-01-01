@@ -84,6 +84,7 @@ class PayrollRunnerService
 
         return app(BranchContext::class)->withoutTenancy(function () use ($run, $periodStart, $periodEnd, $minimumWageSen, $actorId): PayrollRun {
             return DB::transaction(function () use ($run, $periodStart, $periodEnd, $minimumWageSen, $actorId): PayrollRun {
+                $reviewSnapshots = $this->snapshotReviewsForRun($run);
                 $run->items()->delete();
 
                 $runType = $run->run_type ?? PayrollRunType::Regular;
@@ -118,6 +119,7 @@ class PayrollRunnerService
                         minimumWageSen: $minimumWageSen,
                         override: $override,
                         loanOverrides: $loanOverrides,
+                        reviewSnapshot: $reviewSnapshots[$employment->getKey()] ?? null,
                     );
                 }
 
@@ -141,6 +143,8 @@ class PayrollRunnerService
 
         return app(BranchContext::class)->withoutTenancy(function () use ($run, $employmentId, $periodStart, $periodEnd, $minimumWageSen, $actorId): ?PayrollItem {
             return DB::transaction(function () use ($run, $employmentId, $periodStart, $periodEnd, $minimumWageSen, $actorId): ?PayrollItem {
+                $reviewSnapshot = $this->snapshotReviewsForRun($run, $employmentId)[$employmentId] ?? null;
+
                 PayrollItem::query()
                     ->withoutGlobalScope('branch')
                     ->where('payroll_run_id', $run->getKey())
@@ -201,6 +205,7 @@ class PayrollRunnerService
                     minimumWageSen: $minimumWageSen,
                     override: $override,
                     loanOverrides: $loanOverrides,
+                    reviewSnapshot: $reviewSnapshot,
                 );
 
                 $this->refreshRunTotals($run, $actorId);
@@ -482,6 +487,7 @@ class PayrollRunnerService
 
     /**
      * @param  \Illuminate\Support\Collection<int, PayrollRunLoanOverride>  $loanOverrides
+     * @param  array{is_reviewed: bool, reviewed_by: int|null, reviewed_at: \Illuminate\Support\Carbon|null, review_note: string|null, review_hash: string|null}|null  $reviewSnapshot
      */
     protected function computeEmployeeItem(
         PayrollRun $run,
@@ -492,6 +498,7 @@ class PayrollRunnerService
         int $minimumWageSen,
         ?PayrollRunOverride $override,
         \Illuminate\Support\Collection $loanOverrides,
+        ?array $reviewSnapshot = null,
     ): ?PayrollItem {
         $isRegularOrFinal = in_array($runType, [PayrollRunType::Regular, PayrollRunType::FinalPay], true);
         $prorateMethodOverride = $run->prorate_method_override !== null
@@ -660,6 +667,21 @@ class PayrollRunnerService
             && $minimumWageSen > 0
             && $effectiveBasicForMinWage < $minimumWageSen;
 
+        $reviewHash = PayrollItem::makeReviewHash(
+            basicSalarySen: $basicSen,
+            prorateRatio: $prorateRatio,
+            totalAllowancesSen: $allowancesSen,
+            overtimeSen: $overtimeSen,
+            grossSalarySen: $grossSen,
+            totalDeductionsSen: $empTotalDeductions,
+            netSalarySen: $empNetSen,
+            totalEmployerCostSen: $empEmployerCost,
+        );
+        $preserveReview = $reviewSnapshot !== null
+            && $reviewSnapshot['is_reviewed']
+            && $reviewSnapshot['review_hash'] !== null
+            && hash_equals($reviewSnapshot['review_hash'], $reviewHash);
+
         /** @var PayrollItem $item */
         $item = PayrollItem::query()->create([
             'branch_id' => $run->branch_id,
@@ -695,6 +717,11 @@ class PayrollRunnerService
             'total_employer_cost_sen' => $empEmployerCost,
             'has_minimum_wage_warning' => $hasMinWageWarning,
             'minimum_wage_sen' => $minimumWageSen,
+            'is_reviewed' => $preserveReview,
+            'reviewed_by' => $preserveReview ? $reviewSnapshot['reviewed_by'] : null,
+            'reviewed_at' => $preserveReview ? $reviewSnapshot['reviewed_at'] : null,
+            'review_note' => $preserveReview ? $reviewSnapshot['review_note'] : null,
+            'review_hash' => $reviewHash,
             'notes' => $override?->notes,
         ]);
 
@@ -712,6 +739,36 @@ class PayrollRunnerService
         }
 
         return $item;
+    }
+
+    /**
+     * @return array<int, array{is_reviewed: bool, reviewed_by: int|null, reviewed_at: \Illuminate\Support\Carbon|null, review_note: string|null, review_hash: string|null}>
+     */
+    protected function snapshotReviewsForRun(PayrollRun $run, ?int $employmentId = null): array
+    {
+        $query = PayrollItem::query()
+            ->withoutGlobalScope('branch')
+            ->where('payroll_run_id', $run->getKey())
+            ->where('is_reviewed', true);
+
+        if ($employmentId !== null) {
+            $query->where('employment_id', $employmentId);
+        }
+
+        $snapshots = [];
+
+        /** @var PayrollItem $existing */
+        foreach ($query->get(['employment_id', 'is_reviewed', 'reviewed_by', 'reviewed_at', 'review_note', 'review_hash']) as $existing) {
+            $snapshots[$existing->employment_id] = [
+                'is_reviewed' => (bool) $existing->is_reviewed,
+                'reviewed_by' => $existing->reviewed_by,
+                'reviewed_at' => $existing->reviewed_at,
+                'review_note' => $existing->review_note,
+                'review_hash' => $existing->review_hash,
+            ];
+        }
+
+        return $snapshots;
     }
 
     /**

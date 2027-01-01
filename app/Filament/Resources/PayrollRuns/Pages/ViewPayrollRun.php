@@ -10,6 +10,7 @@ use App\Enums\PayrollLineType;
 use App\Enums\PayrollStatus;
 use App\Enums\SalaryChangeReason;
 use App\Exports\PayrollAdjustmentsTemplateExport;
+use App\Filament\Pages\PayrollReviewGrid;
 use App\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Imports\PayrollAdjustmentsImport;
 use App\Jobs\SendPayslipEmailJob;
@@ -111,6 +112,14 @@ class ViewPayrollRun extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('open_review_grid')
+                ->label(__('hrppn.payroll_review.nav_label'))
+                ->icon('heroicon-o-table-cells')
+                ->color('success')
+                ->url(fn (): string => PayrollReviewGrid::getUrl(['run' => $this->record->getKey()]))
+                ->visible(fn (): bool => $this->record instanceof PayrollRun
+                    && $this->record->status !== PayrollStatus::Draft),
+
             Action::make('compute')
                 ->label(fn (): string => $this->record instanceof PayrollRun && $this->record->status !== PayrollStatus::Draft
                     ? __('hrppn.resources.payroll_run.actions.recompute')

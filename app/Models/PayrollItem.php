@@ -9,6 +9,7 @@ use App\Models\Concerns\BelongsToBranch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -45,10 +46,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $total_employer_cost_sen
  * @property bool $has_minimum_wage_warning
  * @property int $minimum_wage_sen
+ * @property bool $is_reviewed
+ * @property int|null $reviewed_by
+ * @property Carbon|null $reviewed_at
+ * @property string|null $review_note
+ * @property string|null $review_hash
  * @property string|null $notes
  * @property-read PayrollRun $payrollRun
  * @property-read Employment $employment
  * @property-read Employee $employee
+ * @property-read User|null $reviewer
  */
 class PayrollItem extends Model
 {
@@ -91,6 +98,11 @@ class PayrollItem extends Model
         'total_employer_cost_sen',
         'has_minimum_wage_warning',
         'minimum_wage_sen',
+        'is_reviewed',
+        'reviewed_by',
+        'reviewed_at',
+        'review_note',
+        'review_hash',
         'notes',
     ];
 
@@ -127,7 +139,43 @@ class PayrollItem extends Model
             'total_employer_cost_sen' => 'integer',
             'has_minimum_wage_warning' => 'boolean',
             'minimum_wage_sen' => 'integer',
+            'is_reviewed' => 'boolean',
+            'reviewed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Build a deterministic hash of computed monetary fields so recomputing
+     * preserves a staff member's review tick only when figures did not change.
+     */
+    public static function makeReviewHash(
+        int $basicSalarySen,
+        float $prorateRatio,
+        int $totalAllowancesSen,
+        int $overtimeSen,
+        int $grossSalarySen,
+        int $totalDeductionsSen,
+        int $netSalarySen,
+        int $totalEmployerCostSen,
+    ): string {
+        return hash('sha256', implode('|', [
+            $basicSalarySen,
+            number_format($prorateRatio, 4, '.', ''),
+            $totalAllowancesSen,
+            $overtimeSen,
+            $grossSalarySen,
+            $totalDeductionsSen,
+            $netSalarySen,
+            $totalEmployerCostSen,
+        ]));
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 
     /**

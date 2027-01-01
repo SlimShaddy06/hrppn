@@ -1104,3 +1104,179 @@ html.hrppn-is-navigating #hrppn-page-skeleton {
         animation: none;
     }
 }
+
+/* =====================================================================
+   Excel-Style Payroll Review Grid
+   ===================================================================== */
+.hrppn-excel-wrap {
+    overflow: hidden;
+}
+
+.hrppn-excel-scroll {
+    overflow: auto;
+    max-height: 68vh;
+}
+
+.hrppn-excel-table {
+    width: max-content;
+    min-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.75rem;
+    line-height: 1.3;
+}
+
+.hrppn-excel-table th,
+.hrppn-excel-table td {
+    border-right: 1px solid #cbd5e1;
+    border-bottom: 1px solid #cbd5e1;
+    padding: 0.48rem 0.62rem;
+    vertical-align: middle;
+}
+
+.dark .hrppn-excel-table th,
+.dark .hrppn-excel-table td {
+    border-right-color: rgba(148, 163, 184, 0.22);
+    border-bottom-color: rgba(148, 163, 184, 0.22);
+}
+
+.hrppn-excel-table thead tr.hrppn-excel-group-row th {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: 30px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.hrppn-excel-table thead tr.hrppn-excel-subhead-row th {
+    position: sticky;
+    top: 30px;
+    z-index: 19;
+    font-size: 0.69rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.hrppn-col-tick {
+    width: 44px;
+    min-width: 44px;
+    left: 0;
+}
+
+.hrppn-col-staffno {
+    width: 96px;
+    min-width: 96px;
+    left: 44px;
+}
+
+.hrppn-col-name {
+    width: 230px;
+    min-width: 230px;
+    max-width: 260px;
+    left: 140px;
+}
+
+.hrppn-excel-table .hrppn-sticky-col {
+    position: sticky;
+    z-index: 10;
+    background-color: #ffffff;
+}
+
+.dark .hrppn-excel-table .hrppn-sticky-col {
+    background-color: #0f172a;
+}
+
+.hrppn-excel-table thead .hrppn-sticky-col {
+    z-index: 30;
+}
+
+.hrppn-excel-table .hrppn-sticky-edge {
+    box-shadow: 3px 0 6px -3px rgba(15, 23, 42, 0.16);
+}
+
+.dark .hrppn-excel-table .hrppn-sticky-edge {
+    box-shadow: 3px 0 8px -2px rgba(0, 0, 0, 0.5);
+}
+
+.hrppn-num {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.hrppn-excel-table tbody tr:hover td {
+    background-color: #f1f5f9;
+}
+
+.dark .hrppn-excel-table tbody tr:hover td {
+    background-color: rgba(51, 65, 85, 0.55);
+}
+
+.hrppn-excel-table tbody tr.hrppn-row-reviewed td {
+    background-color: #ecfdf5;
+}
+
+.dark .hrppn-excel-table tbody tr.hrppn-row-reviewed td {
+    background-color: rgba(6, 78, 59, 0.28);
+}
+
+.hrppn-excel-table tbody tr.hrppn-row-warning td {
+    background-color: #fffbeb;
+}
+
+.dark .hrppn-excel-table tbody tr.hrppn-row-warning td {
+    background-color: rgba(120, 53, 15, 0.22);
+}
+
+.hrppn-excel-table tbody tr.hrppn-row-left td {
+    background-color: #fff1f2;
+}
+
+.dark .hrppn-excel-table tbody tr.hrppn-row-left td {
+    background-color: rgba(136, 19, 55, 0.24);
+}
+
+.hrppn-excel-table tfoot td {
+    font-weight: 700;
+    border-top: 2px solid #94a3b8;
+}
+
+.hrppn-excel-table tfoot tr.hrppn-total-reviewed td {
+    background-color: #d1fae5;
+    color: #064e3b;
+}
+
+.dark .hrppn-excel-table tfoot tr.hrppn-total-reviewed td {
+    background-color: #064e3b;
+    color: #d1fae5;
+}
+
+.hrppn-excel-table tfoot tr.hrppn-total-grand td {
+    background-color: #e2e8f0;
+    color: #0f172a;
+}
+
+.dark .hrppn-excel-table tfoot tr.hrppn-total-grand td {
+    background-color: #1e293b;
+    color: #f8fafc;
+}
+
+.hrppn-excel-table tfoot tr.hrppn-total-remaining td {
+    background-color: #fef3c7;
+    color: #78350f;
+}
+
+.dark .hrppn-excel-table tfoot tr.hrppn-total-remaining td {
+    background-color: #78350f;
+    color: #fef3c7;
+}
+
+.hrppn-total-label {
+    left: 0;
+    text-align: left;
+    white-space: nowrap;
+}
