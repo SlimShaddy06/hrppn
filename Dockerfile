@@ -47,6 +47,7 @@ COPY --from=composer_deps /app/vendor /var/www/html/vendor
 COPY --from=frontend_build /app/public/build /var/www/html/public/build
 
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/99-hrppn.ini
+COPY docker/php/zz-hrppn-fpm.conf /usr/local/etc/php-fpm.d/zz-hrppn-fpm.conf
 COPY docker/nginx/default.conf /etc/nginx/http.d/default.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
@@ -63,8 +64,5 @@ RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
 ENV TZ=Asia/Kuala_Lumpur
 
 EXPOSE 8080
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD wget -qO- "http://127.0.0.1:${PORT:-8080}/up" >/dev/null || exit 1
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

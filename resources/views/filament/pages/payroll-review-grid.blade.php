@@ -1,9 +1,5 @@
 <x-filament-panels::page>
     @php
-        $runs = $this->getAvailableRuns();
-        $run = $this->getSelectedRun();
-        $grid = $run !== null ? $this->getGridData() : null;
-        $issues = $run !== null ? $this->getIssuesData() : null;
         $canEdit = $this->canEditRun($run);
         $canApprove = $this->canApproveRun($run);
         $canLock = $this->canLockRun($run);

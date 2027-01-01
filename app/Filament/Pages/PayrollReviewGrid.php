@@ -12,6 +12,7 @@ use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Models\User;
 use App\Services\Payroll\PayrollBulkIncrementService;
+use App\Services\Payroll\PayrollPreflightService;
 use App\Services\Payroll\PayrollReviewGridService;
 use App\Services\Payroll\PayrollRunnerService;
 use BackedEnum;
@@ -45,6 +46,24 @@ class PayrollReviewGrid extends Page
     public string $statusFilter = 'all';
 
     public bool $showIssuesPanel = false;
+
+    /**
+     * Cached preflight counts so search/filter/tick clicks avoid ~10 COUNT(*) queries per interaction.
+     *
+     * @var array<string, int>
+     */
+    public array $cachedPreflight = [];
+
+    public ?int $cachedPreflightRunId = null;
+
+    protected ?PayrollRun $memoRun = null;
+
+    protected bool $memoRunLoaded = false;
+
+    /**
+     * @var Collection<int, PayrollRun>|null
+     */
+    protected ?Collection $memoRuns = null;
 
     // Modals state
     public bool $showFinalizeModal = false;
@@ -118,6 +137,8 @@ class PayrollReviewGrid extends Page
                 ->orderByDesc('id')
                 ->value('id');
         }
+
+        $this->refreshPreflightCache();
     }
 
     public function updatedSelectedRunId(): void
@@ -130,6 +151,66 @@ class PayrollReviewGrid extends Page
         $this->showNoteModal = false;
         $this->showIncrementModal = false;
         $this->showIssuesPanel = false;
+        $this->memoRun = null;
+        $this->memoRunLoaded = false;
+        $this->cachedPreflight = [];
+        $this->cachedPreflightRunId = null;
+        $this->refreshPreflightCache();
+    }
+
+    protected function refreshPreflightCache(): void
+    {
+        $run = $this->getSelectedRun();
+        if ($run === null) {
+            $this->cachedPreflight = [];
+            $this->cachedPreflightRunId = null;
+
+            return;
+        }
+
+        $this->cachedPreflight = app(PayrollPreflightService::class)->inspect($run);
+        $this->cachedPreflightRunId = (int) $run->getKey();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getViewData(): array
+    {
+        $runs = $this->getAvailableRuns();
+        $run = $this->getSelectedRun();
+        $grid = null;
+        $issues = null;
+
+        if ($run !== null) {
+            $service = app(PayrollReviewGridService::class);
+            $items = $service->loadRunItems($run);
+
+            if ($this->cachedPreflightRunId !== (int) $run->getKey() || $this->cachedPreflight === []) {
+                $this->refreshPreflightCache();
+            }
+
+            $grid = $service->buildGrid(
+                run: $run,
+                search: $this->search,
+                departmentName: $this->departmentFilter !== '' ? $this->departmentFilter : null,
+                statusFilter: $this->statusFilter,
+                preloadedItems: $items,
+            );
+
+            $issues = $service->detectOverlookedIssues(
+                run: $run,
+                preloadedItems: $items,
+                preloadedPreflight: $this->cachedPreflight,
+            );
+        }
+
+        return [
+            'runs' => $runs,
+            'run' => $run,
+            'grid' => $grid,
+            'issues' => $issues,
+        ];
     }
 
     public function getSelectedRun(): ?PayrollRun
@@ -138,7 +219,14 @@ class PayrollReviewGrid extends Page
             return null;
         }
 
-        return PayrollRun::query()->with(['approver', 'computer'])->find($this->selectedRunId);
+        if ($this->memoRunLoaded && $this->memoRun?->getKey() === $this->selectedRunId) {
+            return $this->memoRun;
+        }
+
+        $this->memoRunLoaded = true;
+        $this->memoRun = PayrollRun::query()->with(['approver', 'computer'])->find($this->selectedRunId);
+
+        return $this->memoRun;
     }
 
     /**
@@ -146,7 +234,7 @@ class PayrollReviewGrid extends Page
      */
     public function getAvailableRuns(): Collection
     {
-        return PayrollRun::query()
+        return $this->memoRuns ??= PayrollRun::query()
             ->orderByDesc('year')
             ->orderByDesc('month')
             ->orderByDesc('id')
@@ -319,6 +407,7 @@ class PayrollReviewGrid extends Page
 
     public function openFinalizeModal(): void
     {
+        $this->refreshPreflightCache();
         $this->showFinalizeModal = true;
     }
 
@@ -334,7 +423,8 @@ class PayrollReviewGrid extends Page
             return;
         }
 
-        $issues = app(PayrollReviewGridService::class)->detectOverlookedIssues($run);
+        $this->refreshPreflightCache();
+        $issues = app(PayrollReviewGridService::class)->detectOverlookedIssues($run, preloadedPreflight: $this->cachedPreflight);
         if ($issues['has_blocking']) {
             $this->showFinalizeModal = true;
             $this->showIssuesPanel = true;
@@ -350,6 +440,8 @@ class PayrollReviewGrid extends Page
         /** @var User $user */
         $user = Auth::user();
         app(PayrollRunnerService::class)->approve($run, $user);
+        $this->memoRunLoaded = false;
+        $this->memoRuns = null;
         $this->showFinalizeModal = false;
 
         Notification::make()
@@ -366,6 +458,8 @@ class PayrollReviewGrid extends Page
         }
 
         app(PayrollRunnerService::class)->lock($run);
+        $this->memoRunLoaded = false;
+        $this->memoRuns = null;
 
         Notification::make()
             ->title(__('hrppn.resources.payroll_run.actions.locked_notice'))
@@ -381,6 +475,9 @@ class PayrollReviewGrid extends Page
         }
 
         app(PayrollRunnerService::class)->compute($run, Auth::id() ? (int) Auth::id() : null);
+        $this->memoRunLoaded = false;
+        $this->memoRuns = null;
+        $this->refreshPreflightCache();
 
         Notification::make()
             ->title(__('hrppn.payroll_review.notices.recomputed'))
@@ -528,6 +625,9 @@ class PayrollReviewGrid extends Page
             Auth::id() ? (int) Auth::id() : null,
         );
 
+        $this->memoRunLoaded = false;
+        $this->memoRuns = null;
+        $this->refreshPreflightCache();
         $this->showIncrementModal = false;
         $this->incrementItemId = null;
 

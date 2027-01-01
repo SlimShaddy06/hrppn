@@ -26,8 +26,26 @@ class PayrollReviewGridService
     ) {}
 
     /**
+     * Load all payroll items for a run with required relations in a single eager-loaded query.
+     *
+     * @return Collection<int, PayrollItem>
+     */
+    public function loadRunItems(PayrollRun $run): Collection
+    {
+        return app(BranchContext::class)->withoutTenancy(function () use ($run): Collection {
+            return PayrollItem::query()
+                ->withoutGlobalScope('branch')
+                ->where('payroll_run_id', $run->getKey())
+                ->with(['lines', 'reviewer', 'employment.employee', 'employment.department'])
+                ->orderBy('staff_no')
+                ->get();
+        });
+    }
+
+    /**
      * Build the Excel-style review matrix for a payroll run.
      *
+     * @param  Collection<int, PayrollItem>|null  $preloadedItems
      * @return array{
      *     earning_columns: list<array{code: string, label: string}>,
      *     deduction_columns: list<array{code: string, label: string}>,
@@ -48,19 +66,15 @@ class PayrollReviewGridService
         ?string $search = null,
         ?string $departmentName = null,
         string $statusFilter = 'all',
+        ?Collection $preloadedItems = null,
     ): array {
-        return app(BranchContext::class)->withoutTenancy(function () use ($run, $search, $departmentName, $statusFilter): array {
+        return app(BranchContext::class)->withoutTenancy(function () use ($run, $search, $departmentName, $statusFilter, $preloadedItems): array {
             $periodStart = CarbonImmutable::create($run->year, $run->month, 1)->startOfMonth();
             $periodEnd = $periodStart->endOfMonth();
             $isEn = app()->getLocale() === 'en';
 
             /** @var Collection<int, PayrollItem> $items */
-            $items = PayrollItem::query()
-                ->withoutGlobalScope('branch')
-                ->where('payroll_run_id', $run->getKey())
-                ->with(['lines', 'reviewer', 'employment.employee', 'employment.department'])
-                ->orderBy('staff_no')
-                ->get();
+            $items = $preloadedItems ?? $this->loadRunItems($run);
 
             $previousRun = $this->findPreviousRegularRun($run);
             $previousBasicByEmp = [];
@@ -272,6 +286,8 @@ class PayrollReviewGridService
     /**
      * Detect every item an admin could overlook before approving/finalizing.
      *
+     * @param  Collection<int, PayrollItem>|null  $preloadedItems
+     * @param  array<string, int>|null  $preloadedPreflight
      * @return array{
      *     unreviewed_items: list<array{item_id: int, staff_no: string, employee_name: string}>,
      *     terminated_in_run: list<array{employment_id: int, staff_no: string, employee_name: string, status_label: string, terminated_at: string|null, is_reviewed: bool}>,
@@ -284,15 +300,18 @@ class PayrollReviewGridService
      *     warning_count: int
      * }
      */
-    public function detectOverlookedIssues(PayrollRun $run): array
-    {
-        return app(BranchContext::class)->withoutTenancy(function () use ($run): array {
+    public function detectOverlookedIssues(
+        PayrollRun $run,
+        ?Collection $preloadedItems = null,
+        ?array $preloadedPreflight = null,
+    ): array {
+        return app(BranchContext::class)->withoutTenancy(function () use ($run, $preloadedItems, $preloadedPreflight): array {
             $periodStart = CarbonImmutable::create($run->year, $run->month, 1)->startOfMonth();
             $periodEnd = $periodStart->endOfMonth();
             $isEn = app()->getLocale() === 'en';
 
             /** @var Collection<int, PayrollItem> $items */
-            $items = PayrollItem::query()
+            $items = $preloadedItems ?? PayrollItem::query()
                 ->withoutGlobalScope('branch')
                 ->where('payroll_run_id', $run->getKey())
                 ->with('employment')
@@ -388,7 +407,7 @@ class PayrollReviewGridService
                 }
             }
 
-            $preflight = $this->preflightService->inspect($run);
+            $preflight = $preloadedPreflight ?? $this->preflightService->inspect($run);
             $pendingApprovalsCount = $preflight['pending_ot_count']
                 + $preflight['pending_claims_count']
                 + $preflight['pending_unpaid_leave_count'];
