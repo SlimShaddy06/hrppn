@@ -9,9 +9,42 @@
     @endphp
 
     <div class="space-y-4">
+        {{-- Simple 3-Step Guide --}}
+        @php
+            $step = match (true) {
+                $run === null => 1,
+                $run->status === \App\Enums\PayrollStatus::Approved, $run->status === \App\Enums\PayrollStatus::Locked => 3,
+                default => 2,
+            };
+        @endphp
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-2.5 shadow-sm dark:border-white/10 dark:bg-gray-900">
+            <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 {{ $step === 1 ? 'bg-primary-600 text-white' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' }}">
+                    <span>1</span> {{ __('hrppn.payroll_review.steps.select_month') }}
+                </span>
+                <span class="text-gray-300 dark:text-gray-700">→</span>
+                <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 {{ $step === 2 ? 'bg-primary-600 text-white' : ($step > 2 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400') }}">
+                    <span>2</span> {{ __('hrppn.payroll_review.steps.review_tick') }}
+                    @if ($grid !== null)
+                        <span class="opacity-85">({{ $grid['reviewed_count'] }}/{{ $grid['all_rows_count'] }})</span>
+                    @endif
+                </span>
+                <span class="text-gray-300 dark:text-gray-700">→</span>
+                <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 {{ $step === 3 ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400' }}">
+                    <span>3</span> {{ __('hrppn.payroll_review.steps.finish_download') }}
+                </span>
+            </div>
+
+            @if ($run !== null)
+                <x-filament::badge :color="$run->status->getColor()">
+                    {{ $run->status->getLabel() }}
+                </x-filament::badge>
+            @endif
+        </div>
+
         {{-- Top Toolbar: Run Selector & Primary Actions --}}
         <div class="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm lg:flex-row lg:items-end lg:justify-between dark:border-white/10 dark:bg-gray-900">
-            <div class="flex flex-1 flex-wrap items-end gap-3">
+            <div class="flex flex-1 flex-wrap items-end gap-2.5">
                 <div class="w-full sm:w-72">
                     <label for="pr-run-select" class="mb-1 block text-xs font-semibold text-gray-600 dark:text-gray-300">
                         {{ __('hrppn.payroll_review.fields.select_run') }}
@@ -31,41 +64,36 @@
                     </select>
                 </div>
 
+                @if ($this->canCreateRun())
+                    <x-filament::button
+                        wire:click="openCreateRunModal"
+                        color="primary"
+                        size="sm"
+                        outlined
+                        icon="heroicon-o-plus"
+                    >
+                        {{ __('hrppn.payroll_review.actions.new_month') }}
+                    </x-filament::button>
+                @endif
+
                 @if ($run !== null)
-                    <div class="flex flex-wrap items-center gap-2 pb-1">
-                        <x-filament::badge :color="$run->status->getColor()">
-                            {{ $run->status->getLabel() }}
-                        </x-filament::badge>
-                        <x-filament::badge :color="$run->run_type->getColor()">
-                            {{ $run->run_type->getLabel() }}
-                        </x-filament::badge>
-                        <span class="text-xs text-gray-500 dark:text-gray-400">
-                            {{ __('hrppn.resources.payroll_run.fields.pay_date') }}:
-                            <strong class="text-gray-800 dark:text-gray-200">{{ $run->pay_date->format('d/m/Y') }}</strong>
-                        </span>
-                    </div>
+                    <span class="pb-1.5 text-xs text-gray-500 dark:text-gray-400">
+                        {{ __('hrppn.resources.payroll_run.fields.pay_date') }}:
+                        <strong class="text-gray-800 dark:text-gray-200">{{ $run->pay_date->format('d/m/Y') }}</strong>
+                    </span>
                 @endif
             </div>
 
             @if ($run !== null)
                 <div class="flex flex-wrap items-center gap-2">
-                    <x-filament::button
-                        tag="a"
-                        :href="$this->getRunDetailUrl($run)"
-                        color="gray"
-                        size="sm"
-                        icon="heroicon-o-arrow-top-right-on-square"
-                    >
-                        {{ __('hrppn.payroll_review.actions.open_run') }}
-                    </x-filament::button>
-
                     @if ($canEdit)
                         <x-filament::button
                             wire:click="recomputeRun"
                             wire:confirm="{{ __('hrppn.payroll_review.confirm.recompute') }}"
-                            color="info"
+                            color="gray"
                             size="sm"
-                            icon="heroicon-o-calculator"
+                            outlined
+                            icon="heroicon-o-arrow-path"
                         >
                             {{ __('hrppn.payroll_review.actions.recompute') }}
                         </x-filament::button>
@@ -91,9 +119,52 @@
                             {{ __('hrppn.resources.payroll_run.actions.lock') }}
                         </x-filament::button>
                     @endif
+
+                    <x-filament::button
+                        tag="a"
+                        :href="$this->getRunDetailUrl($run)"
+                        color="gray"
+                        size="sm"
+                        icon="heroicon-o-cog-6-tooth"
+                    >
+                        {{ __('hrppn.payroll_review.actions.advanced_options') }}
+                    </x-filament::button>
                 </div>
             @endif
         </div>
+
+        {{-- One-Stop Download Strip (once Approved / Locked) --}}
+        @if ($run !== null && $run->isPublishedToStaff() && $grid !== null && $grid['all_rows_count'] > 0)
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-2.5 dark:border-emerald-800/60 dark:bg-emerald-950/30">
+                <div class="flex items-center gap-2 text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+                    <x-filament::icon icon="heroicon-o-check-circle" class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>{{ __('hrppn.payroll_review.downloads.heading') }}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <a href="{{ route('payroll.run.payment-list-excel', ['payrollRun' => $run]) }}" class="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-gray-900 dark:text-emerald-300">
+                        Excel Bayaran
+                    </a>
+                    <a href="{{ route('payroll.run.payment-list-pdf', ['payrollRun' => $run]) }}" target="_blank" class="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-gray-900 dark:text-emerald-300">
+                        PDF Bayaran
+                    </a>
+                    <a href="{{ route('payroll.run.payslips-pdf', ['payrollRun' => $run, 'paper' => 'a4']) }}" target="_blank" class="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-gray-900 dark:text-emerald-300">
+                        Slip Pukal (A4)
+                    </a>
+                    <a href="{{ route('payroll.run.payslips-zip', ['payrollRun' => $run, 'paper' => 'a4', 'protected' => 1]) }}" class="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-gray-900 dark:text-emerald-300">
+                        ZIP Slip
+                    </a>
+                    <a href="{{ route('payroll.run.epf-ecaruman', ['payrollRun' => $run]) }}" class="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-100 dark:border-white/15 dark:bg-gray-900 dark:text-gray-300">
+                        KWSP
+                    </a>
+                    <a href="{{ route('payroll.run.perkeso-assist', ['payrollRun' => $run]) }}" class="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-100 dark:border-white/15 dark:bg-gray-900 dark:text-gray-300">
+                        PERKESO
+                    </a>
+                    <a href="{{ route('payroll.run.lhdn-cp39', ['payrollRun' => $run]) }}" class="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-100 dark:border-white/15 dark:bg-gray-900 dark:text-gray-300">
+                        LHDN CP39
+                    </a>
+                </div>
+            </div>
+        @endif
 
         @if ($run === null || $grid === null)
             <div class="rounded-xl border border-dashed border-gray-300 bg-white p-10 text-center dark:border-white/15 dark:bg-gray-900">
@@ -104,10 +175,17 @@
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                     {{ __('hrppn.payroll_review.empty.no_runs_hint') }}
                 </p>
+                @if ($this->canCreateRun())
+                    <div class="mt-4">
+                        <x-filament::button wire:click="openCreateRunModal" color="primary" size="sm" icon="heroicon-o-plus">
+                            {{ __('hrppn.payroll_review.actions.new_month') }}
+                        </x-filament::button>
+                    </div>
+                @endif
             </div>
         @else
             {{-- Live Progress & Running Totals KPI Strip --}}
-            <div class="grid grid-cols-2 gap-3 lg:grid-cols-6">
+            <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
                 <div class="col-span-2 rounded-xl border border-gray-200 bg-white p-3.5 shadow-sm lg:col-span-2 dark:border-white/10 dark:bg-gray-900">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-semibold text-gray-500 dark:text-gray-400">
@@ -139,19 +217,7 @@
 
                 <div class="rounded-xl border border-gray-200 bg-white p-3.5 shadow-sm dark:border-white/10 dark:bg-gray-900">
                     <div class="text-[11px] font-medium text-gray-500 dark:text-gray-400">
-                        {{ __('hrppn.payroll_review.kpi.total_increment') }}
-                    </div>
-                    <div class="mt-1 text-base font-bold tabular-nums {{ $grid['grand_totals']['increment_sen'] > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white' }}">
-                        {{ ($grid['grand_totals']['increment_sen'] > 0 ? '+' : '').$fmtTotal($grid['grand_totals']['increment_sen']) }}
-                    </div>
-                    <div class="mt-0.5 text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
-                        OK: {{ ($grid['reviewed_totals']['increment_sen'] > 0 ? '+' : '').$fmtTotal($grid['reviewed_totals']['increment_sen']) }}
-                    </div>
-                </div>
-
-                <div class="rounded-xl border border-gray-200 bg-white p-3.5 shadow-sm dark:border-white/10 dark:bg-gray-900">
-                    <div class="text-[11px] font-medium text-gray-500 dark:text-gray-400">
-                        {{ __('hrppn.payroll_review.kpi.new_basic') }}
+                        {{ __('hrppn.relations.payroll_items.basic_salary') }}
                     </div>
                     <div class="mt-1 text-base font-bold tabular-nums text-gray-900 dark:text-white">
                         {{ $fmtTotal($grid['grand_totals']['new_basic_sen']) }}
@@ -350,19 +416,12 @@
                         <option value="all">{{ __('hrppn.payroll_review.filters.status_all') }}</option>
                         <option value="unreviewed">{{ __('hrppn.payroll_review.filters.status_unreviewed') }}</option>
                         <option value="reviewed">{{ __('hrppn.payroll_review.filters.status_reviewed') }}</option>
-                        <option value="increment">{{ __('hrppn.payroll_review.filters.status_increment') }}</option>
                         <option value="warnings">{{ __('hrppn.payroll_review.filters.status_warnings') }}</option>
                         <option value="left">{{ __('hrppn.payroll_review.filters.status_left') }}</option>
                     </select>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
-                    @if ($grid['previous_run'] !== null)
-                        <span class="hidden text-[11px] text-gray-500 xl:inline dark:text-gray-400">
-                            {{ __('hrppn.payroll_review.baseline_note', ['period' => $grid['previous_run']->period_label]) }}
-                        </span>
-                    @endif
-
                     @if (! $isLocked && $grid['all_rows_count'] > 0)
                         <x-filament::button
                             wire:click="tickAllFiltered"
@@ -414,61 +473,57 @@
                             <thead>
                                 {{-- Tier 1: Grouped Section Headers --}}
                                 <tr class="hrppn-excel-group-row">
-                                    <th rowspan="2" class="hrppn-sticky-col hrppn-col-tick bg-slate-100 text-center dark:bg-slate-800">
+                                    <th rowspan="2" class="hrppn-sticky-col hrppn-col-tick hrppn-th-neutral text-center">
                                         OK
                                     </th>
-                                    <th rowspan="2" class="hrppn-sticky-col hrppn-col-staffno bg-slate-100 text-left dark:bg-slate-800">
+                                    <th rowspan="2" class="hrppn-sticky-col hrppn-col-staffno hrppn-th-neutral text-left">
                                         {{ __('hrppn.relations.payroll_items.staff_no') }}
                                     </th>
-                                    <th rowspan="2" class="hrppn-sticky-col hrppn-col-name hrppn-sticky-edge bg-slate-100 text-left dark:bg-slate-800">
+                                    <th rowspan="2" class="hrppn-sticky-col hrppn-col-name hrppn-sticky-edge hrppn-th-neutral text-left">
                                         {{ __('hrppn.relations.payroll_items.employee_name') }}
                                     </th>
-                                    <th rowspan="2" class="bg-slate-100 text-center dark:bg-slate-800">
+                                    <th rowspan="2" class="hrppn-th-neutral text-center">
                                         {{ __('hrppn.payroll_review.columns.status') }}
                                     </th>
-                                    <th colspan="3" class="bg-blue-50 text-blue-900 dark:bg-blue-950/60 dark:text-blue-200">
-                                        {{ __('hrppn.payroll_review.groups.basic') }}
+                                    <th rowspan="2" class="hrppn-th-basic text-right">
+                                        {{ __('hrppn.relations.payroll_items.basic_salary') }}
                                     </th>
-                                    <th colspan="{{ $earnColspan }}" class="bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
+                                    <th colspan="{{ $earnColspan }}" class="hrppn-th-earn text-center">
                                         {{ __('hrppn.payroll_review.groups.allowances') }}
                                     </th>
-                                    <th rowspan="2" class="bg-sky-50 text-right text-sky-900 dark:bg-sky-950/60 dark:text-sky-200">
+                                    <th rowspan="2" class="hrppn-th-gross text-right">
                                         {{ __('hrppn.relations.payroll_items.gross_pay') }}
                                     </th>
-                                    <th colspan="{{ $dedColspan }}" class="bg-rose-50 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+                                    <th colspan="{{ $dedColspan }}" class="hrppn-th-ded text-center">
                                         {{ __('hrppn.payroll_review.groups.deductions') }}
                                     </th>
-                                    <th rowspan="2" class="bg-emerald-100 text-right text-emerald-950 dark:bg-emerald-900/60 dark:text-emerald-100">
+                                    <th rowspan="2" class="hrppn-th-net text-right">
                                         {{ __('hrppn.relations.payroll_items.net_pay') }}
                                     </th>
-                                    <th rowspan="2" class="bg-slate-100 text-right dark:bg-slate-800">
+                                    <th rowspan="2" class="hrppn-th-neutral text-right">
                                         {{ __('hrppn.payroll_review.columns.employer') }}
                                     </th>
-                                    <th rowspan="2" class="bg-slate-100 text-left dark:bg-slate-800">
+                                    <th rowspan="2" class="hrppn-th-neutral text-left">
                                         {{ __('hrppn.payroll_review.columns.note_actions') }}
                                     </th>
                                 </tr>
 
                                 {{-- Tier 2: Specific Column Headers --}}
                                 <tr class="hrppn-excel-subhead-row">
-                                    <th class="bg-blue-50/70 text-right dark:bg-blue-950/40">{{ __('hrppn.payroll_review.columns.old_basic') }}</th>
-                                    <th class="bg-blue-50/70 text-right dark:bg-blue-950/40">{{ __('hrppn.payroll_review.columns.increment') }}</th>
-                                    <th class="bg-blue-50/70 text-right font-bold dark:bg-blue-950/40">{{ __('hrppn.payroll_review.columns.new_basic') }}</th>
-
                                     @foreach ($earnCols as $col)
-                                        <th class="bg-emerald-50/70 text-right dark:bg-emerald-950/40">{{ $col['label'] }}</th>
+                                        <th class="hrppn-th-earn-sub text-right">{{ $col['label'] }}</th>
                                     @endforeach
-                                    <th class="bg-emerald-100/70 text-right font-bold dark:bg-emerald-950/70">{{ __('hrppn.payroll_review.columns.total_allowances') }}</th>
+                                    <th class="hrppn-th-earn-tot text-right font-bold">{{ __('hrppn.payroll_review.columns.total_allowances') }}</th>
 
-                                    <th class="bg-rose-50/70 text-right dark:bg-rose-950/40">KWSP</th>
-                                    <th class="bg-rose-50/70 text-right dark:bg-rose-950/40">PERKESO</th>
-                                    <th class="bg-rose-50/70 text-right dark:bg-rose-950/40">SIP</th>
-                                    <th class="bg-rose-50/70 text-right dark:bg-rose-950/40">PCB</th>
-                                    <th class="bg-rose-50/70 text-right dark:bg-rose-950/40">Zakat</th>
+                                    <th class="hrppn-th-ded-sub text-right">KWSP</th>
+                                    <th class="hrppn-th-ded-sub text-right">PERKESO</th>
+                                    <th class="hrppn-th-ded-sub text-right">SIP</th>
+                                    <th class="hrppn-th-ded-sub text-right">PCB</th>
+                                    <th class="hrppn-th-ded-sub text-right">Zakat</th>
                                     @foreach ($dedCols as $col)
-                                        <th class="bg-rose-50/70 text-right dark:bg-rose-950/40">{{ $col['label'] }}</th>
+                                        <th class="hrppn-th-ded-sub text-right">{{ $col['label'] }}</th>
                                     @endforeach
-                                    <th class="bg-rose-100/70 text-right font-bold dark:bg-rose-950/70">{{ __('hrppn.payroll_review.columns.total_deductions') }}</th>
+                                    <th class="hrppn-th-ded-tot text-right font-bold">{{ __('hrppn.payroll_review.columns.total_deductions') }}</th>
                                 </tr>
                             </thead>
 
@@ -505,9 +560,14 @@
                                         <td class="hrppn-sticky-col hrppn-col-name hrppn-sticky-edge">
                                             <div class="flex items-start justify-between gap-1.5">
                                                 <div class="min-w-0">
-                                                    <div class="truncate font-semibold text-gray-900 dark:text-white" title="{{ $row['employee_name'] }}">
+                                                    <a
+                                                        href="{{ $this->getStaffProfileUrl($row['employment_id']) }}"
+                                                        target="_blank"
+                                                        class="block truncate font-semibold text-gray-900 hover:text-primary-600 hover:underline dark:text-white dark:hover:text-primary-400"
+                                                        title="{{ $row['employee_name'] }}"
+                                                    >
                                                         {{ $row['employee_name'] }}
-                                                    </div>
+                                                    </a>
                                                     <div class="flex flex-wrap items-center gap-1 text-[10px] text-gray-500 dark:text-gray-400">
                                                         <span>{{ $row['department_name'] }}</span>
                                                         @if ($row['is_prorated'])
@@ -548,28 +608,7 @@
                                             </a>
                                         </td>
 
-                                        {{-- Gaji Semasa (Lama) --}}
-                                        <td class="hrppn-num">{{ $fmt($row['old_basic_sen']) }}</td>
-
-                                        {{-- Kenaikan --}}
-                                        <td class="hrppn-num">
-                                            @if ($row['increment_sen'] > 0)
-                                                <span class="font-semibold text-emerald-700 dark:text-emerald-400" title="{{ implode(', ', $row['increment_reasons']) }}">
-                                                    +{{ $fmtTotal($row['increment_sen']) }}
-                                                </span>
-                                                @if ($row['increment_pct'] !== null)
-                                                    <div class="text-[10px] text-emerald-600/90 dark:text-emerald-400/80">(+{{ $row['increment_pct'] }}%)</div>
-                                                @endif
-                                            @elseif ($row['increment_sen'] < 0)
-                                                <span class="font-semibold text-rose-600 dark:text-rose-400" title="{{ implode(', ', $row['increment_reasons']) }}">
-                                                    -{{ $fmtTotal(abs($row['increment_sen'])) }}
-                                                </span>
-                                            @else
-                                                <span class="text-gray-400">—</span>
-                                            @endif
-                                        </td>
-
-                                        {{-- Gaji Baru --}}
+                                        {{-- Gaji Pokok --}}
                                         <td class="hrppn-num font-semibold text-slate-900 dark:text-white">
                                             {{ $fmtTotal($row['new_basic_sen']) }}
                                         </td>
@@ -578,7 +617,27 @@
                                         @foreach ($earnCols as $col)
                                             @php $val = $row['earnings'][$col['code']] ?? 0; @endphp
                                             <td class="hrppn-num {{ $val > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-gray-300 dark:text-slate-700' }}">
-                                                {{ $fmt($val) }}
+                                                @if ($col['code'] === 'CLAIM' && $val > 0)
+                                                    <button
+                                                        type="button"
+                                                        wire:click="openClaimsModal({{ $row['employment_id'] }})"
+                                                        title="Klik untuk lihat butiran tuntutan & resit"
+                                                        class="font-semibold text-emerald-700 underline decoration-dotted underline-offset-2 hover:text-primary-600 dark:text-emerald-300 dark:hover:text-primary-400"
+                                                    >
+                                                        {{ $fmt($val) }}
+                                                    </button>
+                                                @elseif ($col['code'] === 'OVERTIME' && $val > 0)
+                                                    <button
+                                                        type="button"
+                                                        wire:click="openOvertimeModal({{ $row['employment_id'] }})"
+                                                        title="Klik untuk lihat butiran kerja lebih masa (OT)"
+                                                        class="font-semibold text-emerald-700 underline decoration-dotted underline-offset-2 hover:text-primary-600 dark:text-emerald-300 dark:hover:text-primary-400"
+                                                    >
+                                                        {{ $fmt($val) }}
+                                                    </button>
+                                                @else
+                                                    {{ $fmt($val) }}
+                                                @endif
                                             </td>
                                         @endforeach
                                         <td class="hrppn-num bg-emerald-50/40 font-semibold text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">
@@ -630,17 +689,6 @@
                                                     <x-filament::icon icon="heroicon-o-eye" class="h-4 w-4" />
                                                 </button>
 
-                                                @if ($canEdit)
-                                                    <button
-                                                        type="button"
-                                                        wire:click="openIncrementModal({{ $row['item_id'] }})"
-                                                        title="{{ __('hrppn.payroll_review.actions.edit_increment') }}"
-                                                        class="rounded p-1 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/60"
-                                                    >
-                                                        <x-filament::icon icon="heroicon-o-arrow-trending-up" class="h-4 w-4" />
-                                                    </button>
-                                                @endif
-
                                                 <button
                                                     type="button"
                                                     wire:click="openNoteModal({{ $row['item_id'] }})"
@@ -668,7 +716,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="{{ 12 + count($earnCols) + count($dedCols) }}" class="py-8 text-center text-xs text-gray-500 dark:text-gray-400">
+                                        <td colspan="{{ 10 + count($earnCols) + count($dedCols) }}" class="py-8 text-center text-xs text-gray-500 dark:text-gray-400">
                                             {{ __('hrppn.payroll_review.empty.no_filter_matches') }}
                                         </td>
                                     </tr>
@@ -682,8 +730,6 @@
                                     <td colspan="4" class="hrppn-sticky-col hrppn-sticky-edge hrppn-total-label">
                                         ✓ {{ __('hrppn.payroll_review.totals.reviewed', ['count' => $grid['reviewed_totals']['count']]) }}
                                     </td>
-                                    <td class="hrppn-num">{{ $fmtTotal($grid['reviewed_totals']['old_basic_sen']) }}</td>
-                                    <td class="hrppn-num">{{ ($grid['reviewed_totals']['increment_sen'] > 0 ? '+' : '').$fmtTotal($grid['reviewed_totals']['increment_sen']) }}</td>
                                     <td class="hrppn-num">{{ $fmtTotal($grid['reviewed_totals']['new_basic_sen']) }}</td>
                                     @foreach ($earnCols as $col)
                                         <td class="hrppn-num">{{ $fmtTotal($grid['reviewed_totals']['earnings'][$col['code']] ?? 0) }}</td>
@@ -709,8 +755,6 @@
                                     <td colspan="4" class="hrppn-sticky-col hrppn-sticky-edge hrppn-total-label">
                                         Σ {{ __('hrppn.payroll_review.totals.grand', ['count' => $grid['grand_totals']['count']]) }}
                                     </td>
-                                    <td class="hrppn-num">{{ $fmtTotal($grid['grand_totals']['old_basic_sen']) }}</td>
-                                    <td class="hrppn-num">{{ ($grid['grand_totals']['increment_sen'] > 0 ? '+' : '').$fmtTotal($grid['grand_totals']['increment_sen']) }}</td>
                                     <td class="hrppn-num">{{ $fmtTotal($grid['grand_totals']['new_basic_sen']) }}</td>
                                     @foreach ($earnCols as $col)
                                         <td class="hrppn-num">{{ $fmtTotal($grid['grand_totals']['earnings'][$col['code']] ?? 0) }}</td>
@@ -737,8 +781,6 @@
                                         <td colspan="4" class="hrppn-sticky-col hrppn-sticky-edge hrppn-total-label">
                                             ! {{ __('hrppn.payroll_review.totals.remaining', ['count' => $grid['remaining_count']]) }}
                                         </td>
-                                        <td class="hrppn-num">{{ $fmtTotal($grid['remaining_totals']['old_basic_sen']) }}</td>
-                                        <td class="hrppn-num">{{ ($grid['remaining_totals']['increment_sen'] > 0 ? '+' : '').$fmtTotal($grid['remaining_totals']['increment_sen']) }}</td>
                                         <td class="hrppn-num">{{ $fmtTotal($grid['remaining_totals']['new_basic_sen']) }}</td>
                                         @foreach ($earnCols as $col)
                                             <td class="hrppn-num">{{ $fmtTotal($grid['remaining_totals']['earnings'][$col['code']] ?? 0) }}</td>
@@ -786,19 +828,9 @@
                 </div>
 
                 {{-- Totals Summary Box --}}
-                <div class="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                <div class="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     <div class="rounded-lg border border-gray-200 bg-gray-50 p-2.5 dark:border-white/10 dark:bg-gray-800/60">
-                        <div class="text-[11px] text-gray-500">{{ __('hrppn.payroll_review.columns.old_basic') }}</div>
-                        <div class="mt-0.5 text-sm font-bold tabular-nums">{{ $fmtTotal($grid['grand_totals']['old_basic_sen']) }}</div>
-                    </div>
-                    <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 dark:border-emerald-800/60 dark:bg-emerald-950/30">
-                        <div class="text-[11px] text-emerald-700 dark:text-emerald-300">{{ __('hrppn.payroll_review.kpi.total_increment') }}</div>
-                        <div class="mt-0.5 text-sm font-bold tabular-nums text-emerald-800 dark:text-emerald-200">
-                            {{ ($grid['grand_totals']['increment_sen'] > 0 ? '+' : '').$fmtTotal($grid['grand_totals']['increment_sen']) }}
-                        </div>
-                    </div>
-                    <div class="rounded-lg border border-gray-200 bg-gray-50 p-2.5 dark:border-white/10 dark:bg-gray-800/60">
-                        <div class="text-[11px] text-gray-500">{{ __('hrppn.payroll_review.columns.new_basic') }}</div>
+                        <div class="text-[11px] text-gray-500">{{ __('hrppn.relations.payroll_items.basic_salary') }}</div>
                         <div class="mt-0.5 text-sm font-bold tabular-nums">{{ $fmtTotal($grid['grand_totals']['new_basic_sen']) }}</div>
                     </div>
                     <div class="rounded-lg border border-gray-200 bg-gray-50 p-2.5 dark:border-white/10 dark:bg-gray-800/60">
@@ -867,6 +899,16 @@
                     </div>
                 @endif
 
+                <div class="mt-4">
+                    <label class="flex items-start gap-2 rounded-lg border border-gray-200 bg-gray-50 p-2.5 text-xs text-gray-700 dark:border-white/10 dark:bg-gray-800/60 dark:text-gray-300">
+                        <input type="checkbox" wire:model="lockAfterApprove" class="mt-0.5 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" />
+                        <span>
+                            <strong>{{ __('hrppn.payroll_review.finalize.lock_after_label') }}</strong>
+                            <span class="block text-[11px] text-gray-500 dark:text-gray-400">{{ __('hrppn.payroll_review.finalize.lock_after_hint') }}</span>
+                        </span>
+                    </label>
+                </div>
+
                 <div class="mt-5 flex items-center justify-end gap-2">
                     <x-filament::button wire:click="closeFinalizeModal" color="gray" size="sm">
                         {{ __('hrppn.common.cancel') }}
@@ -879,6 +921,190 @@
                         :disabled="$issues['has_blocking']"
                     >
                         {{ __('hrppn.payroll_review.actions.confirm_approve') }}
+                    </x-filament::button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- Modal: Create New Month Payroll Run --}}
+    @if ($showCreateRunModal)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+            <div class="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-gray-900">
+                <h3 class="text-base font-bold text-gray-900 dark:text-white">
+                    {{ __('hrppn.payroll_review.actions.new_month') }}
+                </h3>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    {{ __('hrppn.payroll_review.helpers.new_month_desc') }}
+                </p>
+
+                <div class="mt-4 grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                            {{ __('hrppn.resources.payroll_run.fields.year') }}
+                        </label>
+                        <input type="number" min="2020" max="2050" wire:model.live="newRunYear" class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-gray-800 dark:text-white" />
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                            {{ __('hrppn.resources.payroll_run.fields.month') }}
+                        </label>
+                        <select wire:model.live="newRunMonth" class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-gray-800 dark:text-white">
+                            @foreach ($this->getMonthOptions() as $mVal => $mLabel)
+                                <option value="{{ $mVal }}">{{ $mLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                            {{ __('hrppn.resources.payroll_run.fields.run_type') }}
+                        </label>
+                        <select wire:model="newRunType" class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-gray-800 dark:text-white">
+                            @foreach ($this->getRunTypeOptions() as $tVal => $tLabel)
+                                <option value="{{ $tVal }}">{{ $tLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                            {{ __('hrppn.resources.payroll_run.fields.pay_date') }}
+                        </label>
+                        <input type="date" wire:model="newRunPayDate" class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-gray-800 dark:text-white" />
+                    </div>
+                </div>
+
+                <div class="mt-5 flex justify-end gap-2">
+                    <x-filament::button wire:click="closeCreateRunModal" color="gray" size="sm">
+                        {{ __('hrppn.common.cancel') }}
+                    </x-filament::button>
+                    <x-filament::button wire:click="createMonthRun" color="primary" size="sm" icon="heroicon-o-plus">
+                        {{ __('hrppn.payroll_review.actions.create_and_open') }}
+                    </x-filament::button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- Modal: Claim Details & Receipts Popup --}}
+    @if ($showClaimsModal)
+        @php $modalClaims = $this->getClaimsForModal(); @endphp
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+            <div class="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-gray-900">
+                <div class="mb-4 flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-bold text-gray-900 dark:text-white">
+                            Butiran Tuntutan — {{ $claimsStaffLabel }}
+                        </h3>
+                        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                            {{ $modalClaims->count() }} tuntutan diluluskan dalam pemprosesan gaji ini
+                        </p>
+                    </div>
+                    <button type="button" wire:click="closeClaimsModal" class="rounded-lg p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800">
+                        <x-filament::icon icon="heroicon-o-x-mark" class="h-5 w-5" />
+                    </button>
+                </div>
+
+                @if ($modalClaims->isEmpty())
+                    <div class="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-6 text-center text-xs text-gray-500 dark:border-white/15 dark:bg-gray-800/50">
+                        Tiada butiran tuntutan dijumpai.
+                    </div>
+                @else
+                    <div class="space-y-5">
+                        @foreach ($modalClaims as $modalClaim)
+                            <div class="rounded-xl border border-gray-200 p-4 dark:border-white/10">
+                                <div class="mb-2 flex items-center justify-between gap-2">
+                                    <div class="text-sm font-bold text-gray-900 dark:text-white">
+                                        {{ $modalClaim->claim_no }} — {{ $modalClaim->title }}
+                                    </div>
+                                    <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                        {{ \App\Support\MoneyHelper::formatCents((int) $modalClaim->total_amount_sen) }}
+                                    </span>
+                                </div>
+                                @include('filament.claims.partials.claim-items-modal', ['claim' => $modalClaim])
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+
+                <div class="mt-4 flex justify-end">
+                    <x-filament::button wire:click="closeClaimsModal" color="gray" size="sm">
+                        {{ __('hrppn.common.close') }}
+                    </x-filament::button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- Modal: Overtime Details Popup --}}
+    @if ($showOvertimeModal)
+        @php $modalOvertimes = $this->getOvertimeForModal(); @endphp
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+            <div class="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-gray-900">
+                <div class="mb-4 flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-bold text-gray-900 dark:text-white">
+                            Butiran Kerja Lebih Masa (OT) — {{ $overtimeStaffLabel }}
+                        </h3>
+                        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                            {{ $modalOvertimes->count() }} permohonan OT diluluskan dalam pemprosesan gaji ini
+                        </p>
+                    </div>
+                    <button type="button" wire:click="closeOvertimeModal" class="rounded-lg p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800">
+                        <x-filament::icon icon="heroicon-o-x-mark" class="h-5 w-5" />
+                    </button>
+                </div>
+
+                @if ($modalOvertimes->isEmpty())
+                    <div class="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-6 text-center text-xs text-gray-500 dark:border-white/15 dark:bg-gray-800/50">
+                        Tiada butiran OT dijumpai.
+                    </div>
+                @else
+                    <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-white/10">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-100 text-[11px] uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                <tr>
+                                    <th class="px-3 py-2">Tarikh Kerja</th>
+                                    <th class="px-3 py-2">Jenis Hari</th>
+                                    <th class="px-3 py-2 text-right">Jam</th>
+                                    <th class="px-3 py-2 text-right">Amaun</th>
+                                    <th class="px-3 py-2">Sebab / Lampiran</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100 dark:divide-white/10">
+                                @foreach ($modalOvertimes as $ot)
+                                    <tr>
+                                        <td class="whitespace-nowrap px-3 py-2 font-medium text-gray-800 dark:text-gray-100">
+                                            {{ $ot->work_date?->format('d/m/Y') }}
+                                        </td>
+                                        <td class="whitespace-nowrap px-3 py-2">
+                                            <x-filament::badge :color="$ot->day_type->getColor()" size="sm">
+                                                {{ $ot->day_type->getLabel() }}
+                                            </x-filament::badge>
+                                        </td>
+                                        <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                                            {{ number_format((float) $ot->hours, 2) }}
+                                        </td>
+                                        <td class="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                                            {{ \App\Support\MoneyHelper::formatCents((int) $ot->calculated_amount_sen) }}
+                                        </td>
+                                        <td class="px-3 py-2 text-gray-600 dark:text-gray-300">
+                                            <div>{{ $ot->reason ?: '—' }}</div>
+                                            @if ($ot->attachmentSignedUrl())
+                                                <a href="{{ $ot->attachmentSignedUrl() }}" target="_blank" class="mt-0.5 inline-block text-[11px] font-semibold text-primary-600 hover:underline dark:text-primary-400">
+                                                    Lihat Lampiran
+                                                </a>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+
+                <div class="mt-4 flex justify-end">
+                    <x-filament::button wire:click="closeOvertimeModal" color="gray" size="sm">
+                        {{ __('hrppn.common.close') }}
                     </x-filament::button>
                 </div>
             </div>
@@ -928,6 +1154,105 @@
                             {{ __('hrppn.common.save') }}
                         </x-filament::button>
                     @endif
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- Modal: Salary Increment History Popup --}}
+    @if ($showHistoryModal)
+        @php $historyRows = $this->getHistoryModalEntries(); @endphp
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+            <div class="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-gray-900">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="flex items-center gap-2 text-base font-bold text-gray-900 dark:text-white">
+                            <x-filament::icon icon="heroicon-o-clock" class="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                            {{ __('hrppn.payroll_review.history.heading') }}
+                        </h3>
+                        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ $historyStaffLabel }}</p>
+                    </div>
+                    <button type="button" wire:click="closeHistoryModal" class="rounded-lg p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800">
+                        <x-filament::icon icon="heroicon-o-x-mark" class="h-5 w-5" />
+                    </button>
+                </div>
+
+                @if ($historyRows->isEmpty())
+                    <div class="mt-4 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-6 text-center text-xs text-gray-500 dark:border-white/15 dark:bg-gray-800/50 dark:text-gray-400">
+                        {{ __('hrppn.payroll_review.history.empty') }}
+                    </div>
+                @else
+                    <div class="mt-4 overflow-x-auto rounded-xl border border-gray-200 dark:border-white/10">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-100 text-[11px] uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                <tr>
+                                    <th class="px-3 py-2">{{ __('hrppn.relations.salary_histories.effective_date') }}</th>
+                                    <th class="px-3 py-2 text-right">{{ __('hrppn.relations.salary_histories.old_amount') }}</th>
+                                    <th class="px-3 py-2 text-right">{{ __('hrppn.payroll_review.columns.increment') }}</th>
+                                    <th class="px-3 py-2 text-right">{{ __('hrppn.relations.salary_histories.new_amount') }}</th>
+                                    <th class="px-3 py-2">{{ __('hrppn.relations.salary_histories.reason') }}</th>
+                                    <th class="px-3 py-2">{{ __('hrppn.common.notes') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100 dark:divide-white/10">
+                                @foreach ($historyRows as $h)
+                                    @php
+                                        $diffSen = (int) $h->new_amount_sen - (int) $h->old_amount_sen;
+                                        $pct = $h->old_amount_sen > 0 ? round(($diffSen / $h->old_amount_sen) * 100, 1) : null;
+                                    @endphp
+                                    <tr>
+                                        <td class="whitespace-nowrap px-3 py-2 font-medium text-gray-800 dark:text-gray-100">
+                                            {{ $h->effective_date->format('d/m/Y') }}
+                                        </td>
+                                        <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-600 dark:text-gray-300">
+                                            {{ \App\Support\MoneyHelper::formatCents((int) $h->old_amount_sen) }}
+                                        </td>
+                                        <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums font-semibold {{ $diffSen >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' }}">
+                                            {{ $diffSen >= 0 ? '+' : '-' }}{{ \App\Support\MoneyHelper::formatCents(abs($diffSen)) }}
+                                            @if ($pct !== null)
+                                                <div class="text-[10px] font-normal">({{ $diffSen >= 0 ? '+' : '' }}{{ $pct }}%)</div>
+                                            @endif
+                                        </td>
+                                        <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums font-bold text-gray-900 dark:text-white">
+                                            {{ \App\Support\MoneyHelper::formatCents((int) $h->new_amount_sen) }}
+                                        </td>
+                                        <td class="whitespace-nowrap px-3 py-2 text-gray-700 dark:text-gray-300">
+                                            {{ $h->reason->getLabel() }}
+                                        </td>
+                                        <td class="px-3 py-2 text-gray-500 dark:text-gray-400">
+                                            {{ $h->notes ?: '—' }}
+                                            @if ($h->creator)
+                                                <div class="text-[10px] text-gray-400">{{ $h->creator->name }}</div>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+
+                <div class="mt-4 flex items-center justify-between gap-2">
+                    <x-filament::button wire:click="closeHistoryModal" color="gray" size="sm">
+                        {{ __('hrppn.common.close') }}
+                    </x-filament::button>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <x-filament::button
+                            tag="a"
+                            :href="$this->getSalaryIncrementsUrl()"
+                            color="gray"
+                            size="sm"
+                            outlined
+                            icon="heroicon-o-arrow-trending-up"
+                        >
+                            {{ __('hrppn.salary_increments.nav_label') }}
+                        </x-filament::button>
+                        @if ($canEdit)
+                            <x-filament::button wire:click="openIncrementFromHistory" color="success" size="sm" icon="heroicon-o-plus">
+                                {{ __('hrppn.payroll_review.actions.add_increment_detailed') }}
+                            </x-filament::button>
+                        @endif
+                    </div>
                 </div>
             </div>
         </div>

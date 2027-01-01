@@ -180,7 +180,7 @@ class ClaimResource extends Resource
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->requiresConfirmation()
-                    ->visible(fn (Claim $record): bool => Gate::allows('approve', $record))
+                    ->visible(fn (Claim $record): bool => $record->status === ClaimStatus::Pending && Gate::allows('approve', $record))
                     ->action(function (Claim $record): void {
                         /** @var User $actor */
                         $actor = Auth::user();
@@ -196,7 +196,7 @@ class ClaimResource extends Resource
                     ->label(__('hrppn.resources.claim.actions.reject'))
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->visible(fn (Claim $record): bool => Gate::allows('approve', $record))
+                    ->visible(fn (Claim $record): bool => $record->status === ClaimStatus::Pending && Gate::allows('approve', $record))
                     ->schema([
                         Textarea::make('decision_notes')
                             ->label(__('hrppn.resources.profile_update_request.fields.decision_notes'))

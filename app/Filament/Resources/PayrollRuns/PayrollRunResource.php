@@ -44,6 +44,8 @@ class PayrollRunResource extends Resource
 
     protected static ?int $navigationSort = 23;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getModelLabel(): string
     {
         return __('hrppn.resources.payroll_run.label');

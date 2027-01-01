@@ -61,6 +61,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(MyLeaveResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.apply'));
     expect(MyClaimResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.apply'));
     expect(ApplyTimeOff::getNavigationGroup())->toBe(__('hrppn.nav.groups.apply'));
+    expect(MyOvertimeResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.apply'));
 
     // Staff sidebar visibility: ESS + Apply only, zero admin resources
     $this->actingAs($staffUser);
@@ -76,7 +77,8 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(MyRecord::canAccess())->toBeTrue();
     expect(MyAttendance::canAccess())->toBeTrue();
     expect(LeaveCalendar::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
-    expect(MyOvertimeResource::shouldRegisterNavigation())->toBeTrue();
+    expect(MyOvertimeResource::canShowInApplyMenu())->toBeTrue();
+    expect(MyOvertimeResource::shouldRegisterNavigation())->toBeFalse();
     expect(MyPayslipResource::shouldRegisterNavigation())->toBeTrue();
     expect(MyTp1::canAccess())->toBeTrue();
 
@@ -87,6 +89,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
         ->toContain(__('hrppn.nav.apply.leave_apply'))
         ->toContain(__('hrppn.nav.apply.claim_apply'))
         ->toContain(__('hrppn.nav.apply.timeoff_apply'))
+        ->toContain(__('hrppn.nav.apply.overtime_apply'))
         ->not->toContain(__('hrppn.nav.groups.leave'));
 
     $staffNavGroups = collect(Filament::getNavigation())
@@ -98,12 +101,12 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     expect(MyProfile::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
     expect(MyRecord::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
     expect(MyAttendance::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
-    expect(MyOvertimeResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.payroll'));
+    expect(MyOvertimeResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.apply'));
     expect(MyPayslipResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.payroll'));
     expect(MyTp1::getNavigationGroup())->toBe(__('hrppn.nav.groups.payroll'));
 
     $applyItems = $staffNavGroups->get(__('hrppn.nav.groups.apply'));
-    expect($applyItems)->toHaveCount(3);
+    expect($applyItems)->toHaveCount(4);
     foreach ($applyItems as $parentItem) {
         expect($parentItem->getUrl())->toBeNull();
         expect(count($parentItem->getChildItems()))->toBe(2);
@@ -210,7 +213,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
         expect($personalNavGroups->has(__('hrppn.nav.groups.apply')))->toBeTrue();
 
         $personalApplyItems = $personalNavGroups->get(__('hrppn.nav.groups.apply'));
-        expect($personalApplyItems)->toHaveCount(3);
+        expect($personalApplyItems)->toHaveCount(4);
         foreach ($personalApplyItems as $parentItem) {
             expect(count($parentItem->getChildItems()))->toBe(2);
         }
@@ -246,7 +249,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     app(PermissionRegistrar::class)->setPermissionsTeamId($ppn->getKey());
 
     expect(MyProfile::getNavigationGroup())->toBe(__('hrppn.nav.groups.personal'));
-    expect(MyOvertimeResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.personal'));
+    expect(MyOvertimeResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.apply'));
     expect(MyTp1::getNavigationGroup())->toBe(__('hrppn.nav.groups.personal'));
     expect($hrPpn->canSwitchAccountViewMode())->toBeTrue();
 
@@ -272,7 +275,7 @@ it('places Leave, Claim, and TimeOff inside the Apply sidebar group with zero ro
     $this->actingAs($superAdmin);
     expect(LeaveCalendar::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
     expect(MyProfile::getNavigationGroup())->toBe(__('hrppn.nav.groups.hr'));
-    expect(MyOvertimeResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.payroll'));
+    expect(MyOvertimeResource::getNavigationGroup())->toBe(__('hrppn.nav.groups.apply'));
     expect(UserResource::shouldRegisterNavigation())->toBeTrue();
     expect(SettingResource::shouldRegisterNavigation())->toBeTrue();
     expect(ActivityResource::shouldRegisterNavigation())->toBeTrue();

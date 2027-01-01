@@ -98,6 +98,17 @@ class PayrollReviewGridService
                 ->get()
                 ->groupBy('employment_id');
 
+            /** @var array<int, int> $historyCountsByEmp */
+            $historyCountsByEmp = SalaryHistory::query()
+                ->withoutGlobalScope('branch')
+                ->where('branch_id', $run->branch_id)
+                ->toBase()
+                ->selectRaw('employment_id, COUNT(*) as cnt')
+                ->groupBy('employment_id')
+                ->pluck('cnt', 'employment_id')
+                ->map(fn ($cnt): int => (int) $cnt)
+                ->all();
+
             // Discover dynamic earning (excluding BASIC) & non-statutory deduction columns across all items
             $earningColsMap = [];
             $deductionColsMap = [];
@@ -204,6 +215,7 @@ class PayrollReviewGridService
                     'increment_sen' => $incrementSen,
                     'increment_pct' => $incrementPct,
                     'increment_reasons' => $incrementReasons,
+                    'history_count' => $historyCountsByEmp[$item->employment_id] ?? 0,
                     'new_basic_sen' => $newBasicSen,
                     'earnings' => $earningsByCode,
                     'total_allowances_all_sen' => $totalExtraEarningsSen,

@@ -1106,7 +1106,7 @@ html.hrppn-is-navigating #hrppn-page-skeleton {
 }
 
 /* =====================================================================
-   Excel-Style Payroll Review Grid
+   Excel-Style Payroll Review Grid (100% Opaque Sticky Headers & Columns)
    ===================================================================== */
 .hrppn-excel-wrap {
     overflow: hidden;
@@ -1115,6 +1115,7 @@ html.hrppn-is-navigating #hrppn-page-skeleton {
 .hrppn-excel-scroll {
     overflow: auto;
     max-height: 68vh;
+    position: relative;
 }
 
 .hrppn-excel-table {
@@ -1128,6 +1129,7 @@ html.hrppn-is-navigating #hrppn-page-skeleton {
 
 .hrppn-excel-table th,
 .hrppn-excel-table td {
+    box-sizing: border-box;
     border-right: 1px solid #cbd5e1;
     border-bottom: 1px solid #cbd5e1;
     padding: 0.48rem 0.62rem;
@@ -1136,15 +1138,15 @@ html.hrppn-is-navigating #hrppn-page-skeleton {
 
 .dark .hrppn-excel-table th,
 .dark .hrppn-excel-table td {
-    border-right-color: rgba(148, 163, 184, 0.22);
-    border-bottom-color: rgba(148, 163, 184, 0.22);
+    border-right-color: #334155;
+    border-bottom-color: #334155;
 }
 
 .hrppn-excel-table thead tr.hrppn-excel-group-row th {
     position: sticky;
     top: 0;
     z-index: 20;
-    height: 30px;
+    height: 34px;
     font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0.03em;
@@ -1154,35 +1156,142 @@ html.hrppn-is-navigating #hrppn-page-skeleton {
 
 .hrppn-excel-table thead tr.hrppn-excel-subhead-row th {
     position: sticky;
-    top: 30px;
+    top: 34px;
     z-index: 19;
     font-size: 0.69rem;
     font-weight: 600;
     white-space: nowrap;
 }
 
+/* Solid opaque header palette (prevents bleed-through when scrolling) */
+.hrppn-th-neutral {
+    background-color: #f1f5f9;
+    color: #1e293b;
+}
+.dark .hrppn-th-neutral {
+    background-color: #1e293b;
+    color: #f1f5f9;
+}
+
+.hrppn-th-basic {
+    background-color: #dbeafe;
+    color: #1e3a8a;
+}
+.dark .hrppn-th-basic {
+    background-color: #172554;
+    color: #bfdbfe;
+}
+
+.hrppn-th-basic-sub {
+    background-color: #eff6ff;
+    color: #1e3a8a;
+}
+.dark .hrppn-th-basic-sub {
+    background-color: #1e3a5f;
+    color: #dbeafe;
+}
+
+.hrppn-th-earn {
+    background-color: #d1fae5;
+    color: #064e3b;
+}
+.dark .hrppn-th-earn {
+    background-color: #064e3b;
+    color: #d1fae5;
+}
+
+.hrppn-th-earn-sub {
+    background-color: #ecfdf5;
+    color: #065f46;
+}
+.dark .hrppn-th-earn-sub {
+    background-color: #065f46;
+    color: #d1fae5;
+}
+
+.hrppn-th-earn-tot {
+    background-color: #a7f3d0;
+    color: #064e3b;
+}
+.dark .hrppn-th-earn-tot {
+    background-color: #047857;
+    color: #ecfdf5;
+}
+
+.hrppn-th-gross {
+    background-color: #e0f2fe;
+    color: #0c4a6e;
+}
+.dark .hrppn-th-gross {
+    background-color: #0c4a6e;
+    color: #e0f2fe;
+}
+
+.hrppn-th-ded {
+    background-color: #ffe4e6;
+    color: #881337;
+}
+.dark .hrppn-th-ded {
+    background-color: #4c0519;
+    color: #fecdd3;
+}
+
+.hrppn-th-ded-sub {
+    background-color: #fff1f2;
+    color: #881337;
+}
+.dark .hrppn-th-ded-sub {
+    background-color: #6b112c;
+    color: #ffe4e6;
+}
+
+.hrppn-th-ded-tot {
+    background-color: #fecdd3;
+    color: #881337;
+}
+.dark .hrppn-th-ded-tot {
+    background-color: #881337;
+    color: #fff1f2;
+}
+
+.hrppn-th-net {
+    background-color: #a7f3d0;
+    color: #022c22;
+}
+.dark .hrppn-th-net {
+    background-color: #065f46;
+    color: #ecfdf5;
+}
+
+/* Exact locked sticky column widths so left offsets never drift/overlap */
 .hrppn-col-tick {
-    width: 44px;
-    min-width: 44px;
+    width: 52px;
+    min-width: 52px;
+    max-width: 52px;
     left: 0;
+    padding-inline: 0.25rem !important;
 }
 
 .hrppn-col-staffno {
-    width: 96px;
-    min-width: 96px;
-    left: 44px;
+    width: 116px;
+    min-width: 116px;
+    max-width: 116px;
+    left: 52px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .hrppn-col-name {
-    width: 230px;
-    min-width: 230px;
-    max-width: 260px;
-    left: 140px;
+    width: 240px;
+    min-width: 240px;
+    max-width: 240px;
+    left: 168px;
+    overflow: hidden;
 }
 
 .hrppn-excel-table .hrppn-sticky-col {
     position: sticky;
-    z-index: 10;
+    z-index: 12;
     background-color: #ffffff;
 }
 
@@ -1190,16 +1299,25 @@ html.hrppn-is-navigating #hrppn-page-skeleton {
     background-color: #0f172a;
 }
 
-.hrppn-excel-table thead .hrppn-sticky-col {
-    z-index: 30;
+.hrppn-excel-table thead tr.hrppn-excel-group-row th.hrppn-sticky-col,
+.hrppn-excel-table thead tr.hrppn-excel-subhead-row th.hrppn-sticky-col {
+    z-index: 50;
+    background-color: #f1f5f9;
+}
+
+.dark .hrppn-excel-table thead tr.hrppn-excel-group-row th.hrppn-sticky-col,
+.dark .hrppn-excel-table thead tr.hrppn-excel-subhead-row th.hrppn-sticky-col {
+    background-color: #1e293b;
 }
 
 .hrppn-excel-table .hrppn-sticky-edge {
+    border-right: 2px solid #94a3b8;
     box-shadow: 3px 0 6px -3px rgba(15, 23, 42, 0.16);
 }
 
 .dark .hrppn-excel-table .hrppn-sticky-edge {
-    box-shadow: 3px 0 8px -2px rgba(0, 0, 0, 0.5);
+    border-right-color: #475569;
+    box-shadow: 3px 0 8px -2px rgba(0, 0, 0, 0.55);
 }
 
 .hrppn-num {
@@ -1208,41 +1326,58 @@ html.hrppn-is-navigating #hrppn-page-skeleton {
     font-variant-numeric: tabular-nums;
 }
 
-.hrppn-excel-table tbody tr:hover td {
+.hrppn-col-increment {
+    min-width: 112px;
+}
+
+/* Solid opaque row backgrounds (no alpha bleed through sticky columns!) */
+.hrppn-excel-table tbody tr:hover td,
+.hrppn-excel-table tbody tr:hover td.hrppn-sticky-col {
     background-color: #f1f5f9;
 }
 
-.dark .hrppn-excel-table tbody tr:hover td {
-    background-color: rgba(51, 65, 85, 0.55);
+.dark .hrppn-excel-table tbody tr:hover td,
+.dark .hrppn-excel-table tbody tr:hover td.hrppn-sticky-col {
+    background-color: #1e293b;
 }
 
-.hrppn-excel-table tbody tr.hrppn-row-reviewed td {
+.hrppn-excel-table tbody tr.hrppn-row-reviewed td,
+.hrppn-excel-table tbody tr.hrppn-row-reviewed td.hrppn-sticky-col {
     background-color: #ecfdf5;
 }
 
-.dark .hrppn-excel-table tbody tr.hrppn-row-reviewed td {
-    background-color: rgba(6, 78, 59, 0.28);
+.dark .hrppn-excel-table tbody tr.hrppn-row-reviewed td,
+.dark .hrppn-excel-table tbody tr.hrppn-row-reviewed td.hrppn-sticky-col {
+    background-color: #0d2b24;
 }
 
-.hrppn-excel-table tbody tr.hrppn-row-warning td {
+.hrppn-excel-table tbody tr.hrppn-row-warning td,
+.hrppn-excel-table tbody tr.hrppn-row-warning td.hrppn-sticky-col {
     background-color: #fffbeb;
 }
 
-.dark .hrppn-excel-table tbody tr.hrppn-row-warning td {
-    background-color: rgba(120, 53, 15, 0.22);
+.dark .hrppn-excel-table tbody tr.hrppn-row-warning td,
+.dark .hrppn-excel-table tbody tr.hrppn-row-warning td.hrppn-sticky-col {
+    background-color: #2c2110;
 }
 
-.hrppn-excel-table tbody tr.hrppn-row-left td {
+.hrppn-excel-table tbody tr.hrppn-row-left td,
+.hrppn-excel-table tbody tr.hrppn-row-left td.hrppn-sticky-col {
     background-color: #fff1f2;
 }
 
-.dark .hrppn-excel-table tbody tr.hrppn-row-left td {
-    background-color: rgba(136, 19, 55, 0.24);
+.dark .hrppn-excel-table tbody tr.hrppn-row-left td,
+.dark .hrppn-excel-table tbody tr.hrppn-row-left td.hrppn-sticky-col {
+    background-color: #2e141f;
 }
 
 .hrppn-excel-table tfoot td {
     font-weight: 700;
     border-top: 2px solid #94a3b8;
+}
+
+.hrppn-excel-table tfoot td.hrppn-sticky-col {
+    z-index: 22;
 }
 
 .hrppn-excel-table tfoot tr.hrppn-total-reviewed td {

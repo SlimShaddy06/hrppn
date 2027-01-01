@@ -11,6 +11,7 @@ use App\Filament\Pages\Dashboard;
 use App\Filament\Pages\MyRecord;
 use App\Filament\Resources\MyClaims\MyClaimResource;
 use App\Filament\Resources\MyLeaves\MyLeaveResource;
+use App\Filament\Resources\MyOvertimes\MyOvertimeResource;
 use App\Http\Middleware\EnforceSessionTimeout;
 use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\SetBranchContext;
@@ -189,6 +190,34 @@ class AdminPanelProvider extends PanelProvider
                     ->url(fn (): string => MyRecord::getUrl(['tab' => 'timeoff']))
                     ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.pages.my-record') && request()->query('tab') === 'timeoff')
                     ->visible(fn (): bool => ApplyTimeOff::canAccess() && MyRecord::canAccess()),
+
+                NavigationItem::make()
+                    ->key('apply_overtime')
+                    ->label(fn (): string => __('hrppn.nav.apply.overtime'))
+                    ->icon('heroicon-o-bolt')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(4)
+                    ->visible(fn (): bool => MyOvertimeResource::canShowInApplyMenu()),
+
+                NavigationItem::make()
+                    ->key('apply_overtime_create')
+                    ->label(fn (): string => __('hrppn.nav.apply.overtime_apply'))
+                    ->parentItem('apply_overtime')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(1)
+                    ->url(fn (): string => MyOvertimeResource::getUrl('create'))
+                    ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.resources.my-overtimes.create'))
+                    ->visible(fn (): bool => MyOvertimeResource::canShowInApplyMenu()),
+
+                NavigationItem::make()
+                    ->key('apply_overtime_index')
+                    ->label(fn (): string => __('hrppn.nav.apply.overtime_list'))
+                    ->parentItem('apply_overtime')
+                    ->group(fn (): string => __('hrppn.nav.groups.apply'))
+                    ->sort(2)
+                    ->url(fn (): string => MyOvertimeResource::getUrl('index'))
+                    ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.resources.my-overtimes.index'))
+                    ->visible(fn (): bool => MyOvertimeResource::canShowInApplyMenu()),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

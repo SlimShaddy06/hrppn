@@ -32,8 +32,10 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -79,7 +81,7 @@ class OvertimeRequestResource extends Resource
      */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['employment', 'employee', 'reviewer']);
+        return parent::getEloquentQuery()->with(['employment', 'employee', 'reviewer', 'payrollRun']);
     }
 
     public static function form(Schema $schema): Schema
@@ -174,6 +176,14 @@ class OvertimeRequestResource extends Resource
     {
         return $table
             ->defaultSort('work_date', 'desc')
+            ->groups([
+                Group::make('work_date')
+                    ->label('Bulan')
+                    ->getKeyFromRecordUsing(fn (OvertimeRequest $record): string => $record->work_date->format('Y-m'))
+                    ->getTitleFromRecordUsing(fn (OvertimeRequest $record): string => $record->work_date->locale(app()->getLocale())->translatedFormat('F Y'))
+                    ->orderQueryUsing(fn (Builder $query, string $direction): Builder => $query->orderBy('work_date', $direction))
+                    ->collapsible(),
+            ])
             ->columns([
                 TextColumn::make('employment.staff_no')
                     ->label(__('hrppn.resources.overtime_request.fields.staff_no'))
@@ -183,7 +193,8 @@ class OvertimeRequestResource extends Resource
                 TextColumn::make('employee.full_name')
                     ->label(__('hrppn.resources.overtime_request.fields.employee'))
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->description(fn (OvertimeRequest $record): ?string => $record->reason ? str($record->reason)->limit(45)->toString() : null),
 
                 TextColumn::make('work_date')
                     ->label(__('hrppn.resources.overtime_request.fields.work_date'))
@@ -197,25 +208,91 @@ class OvertimeRequestResource extends Resource
 
                 TextColumn::make('hours')
                     ->label(__('hrppn.resources.overtime_request.fields.hours'))
-                    ->numeric(2),
+                    ->numeric(2)
+                    ->summarize(Sum::make()->label('Jum. Jam')->numeric(2)),
 
                 TextColumn::make('calculated_amount_sen')
                     ->label(__('hrppn.resources.overtime_request.fields.amount'))
                     ->formatStateUsing(fn (int $state): string => MoneyHelper::formatCents($state))
                     ->badge()
-                    ->color('primary'),
+                    ->color('primary')
+                    ->summarize(
+                        Sum::make()
+                            ->label('Jum. RM')
+                            ->formatStateUsing(fn ($state): string => MoneyHelper::formatCents((int) $state)),
+                    ),
 
                 TextColumn::make('status')
                     ->label(__('hrppn.resources.overtime_request.fields.status'))
                     ->badge()
-                    ->color(fn (OvertimeStatus $state): string => $state->getColor()),
+                    ->color(fn (OvertimeStatus $state): string => $state->getColor())
+                    ->description(function (OvertimeRequest $record): ?string {
+                        if ($record->payrollRun !== null) {
+                            return 'Gaji: '.$record->payrollRun->period_label;
+                        }
+                        if ($record->reviewer !== null) {
+                            $when = $record->reviewed_at?->format('d/m/Y');
+
+                            return $record->reviewer->name.($when ? " • {$when}" : '');
+                        }
+
+                        return null;
+                    }),
+
+                TextColumn::make('decision_notes')
+                    ->label(__('hrppn.resources.overtime_request.fields.decision_notes'))
+                    ->placeholder('-')
+                    ->limit(40)
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 self::attachmentColumn(),
             ])
             ->filters([
+                SelectFilter::make('period_month')
+                    ->label('Bulan / Tahun')
+                    ->options(function (): array {
+                        $dates = OvertimeRequest::query()
+                            ->orderByDesc('work_date')
+                            ->pluck('work_date');
+
+                        $options = [];
+                        foreach ($dates as $date) {
+                            if ($date === null) {
+                                continue;
+                            }
+                            $key = $date->format('Y-m');
+                            if (! isset($options[$key])) {
+                                $options[$key] = $date->locale(app()->getLocale())->translatedFormat('F Y');
+                            }
+                        }
+
+                        return $options;
+                    })
+                    ->query(function (Builder $query, array $data): Builder {
+                        $value = $data['value'] ?? null;
+                        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}$/', $value)) {
+                            return $query;
+                        }
+                        $start = CarbonImmutable::createFromFormat('Y-m', $value)->startOfMonth();
+                        $end = $start->endOfMonth();
+
+                        return $query->whereBetween('work_date', [$start->toDateString(), $end->toDateString()]);
+                    }),
+
                 SelectFilter::make('status')
                     ->label(__('hrppn.resources.overtime_request.fields.status'))
                     ->options(OvertimeStatus::options()),
+
+                SelectFilter::make('employment_id')
+                    ->label(__('hrppn.resources.overtime_request.fields.employee'))
+                    ->relationship(
+                        'employment',
+                        'staff_no',
+                        modifyQueryUsing: fn (Builder $query): Builder => $query->with('employee')->orderBy('staff_no'),
+                    )
+                    ->getOptionLabelFromRecordUsing(fn (Employment $record): string => "{$record->staff_no} — {$record->employee->full_name}")
+                    ->searchable()
+                    ->preload(),
             ])
             ->recordActions([
                 Action::make('approve')
@@ -223,7 +300,7 @@ class OvertimeRequestResource extends Resource
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->requiresConfirmation()
-                    ->visible(fn (OvertimeRequest $record): bool => Gate::allows('approve', $record))
+                    ->visible(fn (OvertimeRequest $record): bool => $record->status === OvertimeStatus::Pending && Gate::allows('approve', $record))
                     ->action(function (OvertimeRequest $record): void {
                         /** @var User $actor */
                         $actor = Auth::user();
@@ -243,7 +320,7 @@ class OvertimeRequestResource extends Resource
                     ->label(__('hrppn.resources.overtime_request.actions.reject'))
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->visible(fn (OvertimeRequest $record): bool => Gate::allows('approve', $record))
+                    ->visible(fn (OvertimeRequest $record): bool => $record->status === OvertimeStatus::Pending && Gate::allows('approve', $record))
                     ->schema([
                         Textarea::make('decision_notes')
                             ->label(__('hrppn.resources.overtime_request.fields.decision_notes'))
@@ -267,7 +344,7 @@ class OvertimeRequestResource extends Resource
                     }),
 
                 DeleteAction::make()
-                    ->visible(fn (OvertimeRequest $record): bool => Gate::allows('delete', $record)),
+                    ->visible(fn (OvertimeRequest $record): bool => $record->status === OvertimeStatus::Pending && $record->payroll_run_id === null && Gate::allows('delete', $record)),
             ]);
     }
 

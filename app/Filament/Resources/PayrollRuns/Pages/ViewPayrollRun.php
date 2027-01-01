@@ -117,8 +117,7 @@ class ViewPayrollRun extends ViewRecord
                 ->icon('heroicon-o-table-cells')
                 ->color('success')
                 ->url(fn (): string => PayrollReviewGrid::getUrl(['run' => $this->record->getKey()]))
-                ->visible(fn (): bool => $this->record instanceof PayrollRun
-                    && $this->record->status !== PayrollStatus::Draft),
+                ->visible(fn (): bool => $this->record instanceof PayrollRun),
 
             Action::make('compute')
                 ->label(fn (): string => $this->record instanceof PayrollRun && $this->record->status !== PayrollStatus::Draft

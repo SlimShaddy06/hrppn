@@ -4,17 +4,24 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Enums\ClaimStatus;
+use App\Enums\OvertimeStatus;
+use App\Enums\PayrollRunType;
 use App\Enums\PayrollStatus;
 use App\Enums\SalaryChangeReason;
 use App\Filament\Resources\Employments\EmploymentResource;
 use App\Filament\Resources\PayrollRuns\PayrollRunResource;
+use App\Models\Claim;
+use App\Models\OvertimeRequest;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
+use App\Models\SalaryHistory;
 use App\Models\User;
 use App\Services\Payroll\PayrollBulkIncrementService;
 use App\Services\Payroll\PayrollPreflightService;
 use App\Services\Payroll\PayrollReviewGridService;
 use App\Services\Payroll\PayrollRunnerService;
+use App\Support\BranchContext;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Notifications\Notification;
@@ -32,7 +39,7 @@ class PayrollReviewGrid extends Page
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-table-cells';
 
-    protected static ?int $navigationSort = 24;
+    protected static ?int $navigationSort = 23;
 
     protected Width|string|null $maxContentWidth = Width::Full;
 
@@ -68,6 +75,18 @@ class PayrollReviewGrid extends Page
     // Modals state
     public bool $showFinalizeModal = false;
 
+    public bool $lockAfterApprove = true;
+
+    public bool $showCreateRunModal = false;
+
+    public int $newRunYear = 2027;
+
+    public int $newRunMonth = 1;
+
+    public string $newRunType = PayrollRunType::Regular->value;
+
+    public string $newRunPayDate = '';
+
     public bool $showBreakdownModal = false;
 
     public ?int $breakdownItemId = null;
@@ -97,6 +116,26 @@ class PayrollReviewGrid extends Page
     public bool $incrementGenerateArrears = true;
 
     public string $incrementNotes = '';
+
+    public bool $showHistoryModal = false;
+
+    public ?int $historyItemId = null;
+
+    public ?int $historyEmploymentId = null;
+
+    public string $historyStaffLabel = '';
+
+    public bool $showClaimsModal = false;
+
+    public ?int $claimsEmploymentId = null;
+
+    public string $claimsStaffLabel = '';
+
+    public bool $showOvertimeModal = false;
+
+    public ?int $overtimeEmploymentId = null;
+
+    public string $overtimeStaffLabel = '';
 
     public static function getNavigationLabel(): string
     {
@@ -138,6 +177,7 @@ class PayrollReviewGrid extends Page
                 ->value('id');
         }
 
+        $this->ensureDraftComputed();
         $this->refreshPreflightCache();
     }
 
@@ -150,12 +190,38 @@ class PayrollReviewGrid extends Page
         $this->showBreakdownModal = false;
         $this->showNoteModal = false;
         $this->showIncrementModal = false;
+        $this->showHistoryModal = false;
+        $this->showClaimsModal = false;
+        $this->showOvertimeModal = false;
         $this->showIssuesPanel = false;
         $this->memoRun = null;
         $this->memoRunLoaded = false;
         $this->cachedPreflight = [];
         $this->cachedPreflightRunId = null;
+        $this->ensureDraftComputed();
         $this->refreshPreflightCache();
+    }
+
+    protected function ensureDraftComputed(): void
+    {
+        $run = $this->getSelectedRun();
+        if (
+            $run === null
+            || $run->status !== PayrollStatus::Draft
+            || ! $this->canEditRun($run)
+            || PayrollItem::query()->where('payroll_run_id', $run->getKey())->exists()
+        ) {
+            return;
+        }
+
+        app(PayrollRunnerService::class)->compute($run, Auth::id() ? (int) Auth::id() : null);
+        $this->memoRunLoaded = false;
+        $this->memoRuns = null;
+
+        Notification::make()
+            ->title(__('hrppn.payroll_review.notices.auto_computed'))
+            ->info()
+            ->send();
     }
 
     protected function refreshPreflightCache(): void
@@ -281,6 +347,131 @@ class PayrollReviewGrid extends Page
         return PayrollItem::query()
             ->with('lines')
             ->find($this->breakdownItemId);
+    }
+
+    public function canCreateRun(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user !== null && $user->can('Create:PayrollRun');
+    }
+
+    public function openCreateRunModal(): void
+    {
+        $now = CarbonImmutable::now('Asia/Kuala_Lumpur');
+        $this->newRunYear = $now->year;
+        $this->newRunMonth = $now->month;
+        $this->newRunType = PayrollRunType::Regular->value;
+        $this->newRunPayDate = $now->endOfMonth()->toDateString();
+        $this->showCreateRunModal = true;
+    }
+
+    public function closeCreateRunModal(): void
+    {
+        $this->showCreateRunModal = false;
+    }
+
+    public function updatedNewRunYear(): void
+    {
+        $this->syncNewRunPayDate();
+    }
+
+    public function updatedNewRunMonth(): void
+    {
+        $this->syncNewRunPayDate();
+    }
+
+    protected function syncNewRunPayDate(): void
+    {
+        if ($this->newRunYear >= 2020 && $this->newRunYear <= 2050 && $this->newRunMonth >= 1 && $this->newRunMonth <= 12) {
+            $this->newRunPayDate = CarbonImmutable::create($this->newRunYear, $this->newRunMonth, 1)->endOfMonth()->toDateString();
+        }
+    }
+
+    public function createMonthRun(): void
+    {
+        if (! $this->canCreateRun()) {
+            return;
+        }
+
+        $this->validate([
+            'newRunYear' => ['required', 'integer', 'min:2020', 'max:2050'],
+            'newRunMonth' => ['required', 'integer', 'min:1', 'max:12'],
+            'newRunType' => ['required', 'string'],
+            'newRunPayDate' => ['required', 'date'],
+        ]);
+
+        $branchId = app(BranchContext::class)->id();
+        $existing = PayrollRun::query()
+            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
+            ->where('year', $this->newRunYear)
+            ->where('month', $this->newRunMonth)
+            ->where('run_type', $this->newRunType)
+            ->first();
+
+        if ($existing !== null) {
+            $this->selectedRunId = (int) $existing->getKey();
+            $this->showCreateRunModal = false;
+            $this->memoRunLoaded = false;
+            $this->memoRuns = null;
+            $this->ensureDraftComputed();
+            $this->refreshPreflightCache();
+
+            Notification::make()
+                ->title(__('hrppn.payroll_review.notices.run_already_exists'))
+                ->info()
+                ->send();
+
+            return;
+        }
+
+        $run = PayrollRun::query()->create([
+            'year' => $this->newRunYear,
+            'month' => $this->newRunMonth,
+            'run_type' => $this->newRunType,
+            'pay_date' => $this->newRunPayDate,
+            'status' => PayrollStatus::Draft,
+        ]);
+
+        app(PayrollRunnerService::class)->compute($run, Auth::id() ? (int) Auth::id() : null);
+
+        $this->selectedRunId = (int) $run->getKey();
+        $this->search = '';
+        $this->departmentFilter = '';
+        $this->statusFilter = 'all';
+        $this->showCreateRunModal = false;
+        $this->memoRunLoaded = false;
+        $this->memoRuns = null;
+        $this->refreshPreflightCache();
+
+        Notification::make()
+            ->title(__('hrppn.payroll_review.notices.run_created'))
+            ->success()
+            ->send();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getMonthOptions(): array
+    {
+        $months = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $months[$m] = CarbonImmutable::createFromDate(2026, $m, 1)
+                ->locale(app()->getLocale())
+                ->translatedFormat('F');
+        }
+
+        return $months;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getRunTypeOptions(): array
+    {
+        return PayrollRunType::options();
     }
 
     public function canEditRun(?PayrollRun $run = null): bool
@@ -439,13 +630,23 @@ class PayrollReviewGrid extends Page
 
         /** @var User $user */
         $user = Auth::user();
-        app(PayrollRunnerService::class)->approve($run, $user);
+        $runner = app(PayrollRunnerService::class);
+        $run = $runner->approve($run, $user);
+
+        $locked = false;
+        if ($this->lockAfterApprove && Gate::allows('lock', $run)) {
+            $runner->lock($run);
+            $locked = true;
+        }
+
         $this->memoRunLoaded = false;
         $this->memoRuns = null;
         $this->showFinalizeModal = false;
 
         Notification::make()
-            ->title(__('hrppn.payroll_review.notices.approved_success'))
+            ->title($locked
+                ? __('hrppn.payroll_review.notices.approved_and_locked')
+                : __('hrppn.payroll_review.notices.approved_success'))
             ->success()
             ->send();
     }
@@ -637,9 +838,188 @@ class PayrollReviewGrid extends Page
             ->send();
     }
 
+    public function openHistoryModal(int $employmentId): void
+    {
+        $run = $this->getSelectedRun();
+        if ($run === null) {
+            return;
+        }
+
+        /** @var PayrollItem|null $item */
+        $item = PayrollItem::query()
+            ->where('payroll_run_id', $run->getKey())
+            ->where('employment_id', $employmentId)
+            ->first();
+
+        if ($item === null) {
+            return;
+        }
+
+        $this->historyItemId = $item->getKey();
+        $this->historyEmploymentId = $item->employment_id;
+        $this->historyStaffLabel = "{$item->staff_no} — {$item->employee_name}";
+        $this->showHistoryModal = true;
+    }
+
+    public function closeHistoryModal(): void
+    {
+        $this->showHistoryModal = false;
+        $this->historyItemId = null;
+        $this->historyEmploymentId = null;
+    }
+
+    public function openIncrementFromHistory(): void
+    {
+        $itemId = $this->historyItemId;
+        $this->closeHistoryModal();
+
+        if ($itemId !== null) {
+            $this->openIncrementModal($itemId);
+        }
+    }
+
+    /**
+     * @return Collection<int, SalaryHistory>
+     */
+    public function getHistoryModalEntries(): Collection
+    {
+        if ($this->historyEmploymentId === null) {
+            return collect();
+        }
+
+        return SalaryHistory::query()
+            ->with('creator')
+            ->where('employment_id', $this->historyEmploymentId)
+            ->orderByDesc('effective_date')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    public function openClaimsModal(int $employmentId): void
+    {
+        $run = $this->getSelectedRun();
+        if ($run === null) {
+            return;
+        }
+
+        /** @var PayrollItem|null $item */
+        $item = PayrollItem::query()
+            ->where('payroll_run_id', $run->getKey())
+            ->where('employment_id', $employmentId)
+            ->first();
+
+        if ($item === null) {
+            return;
+        }
+
+        $this->claimsEmploymentId = $employmentId;
+        $this->claimsStaffLabel = "{$item->staff_no} — {$item->employee_name}";
+        $this->showClaimsModal = true;
+    }
+
+    public function closeClaimsModal(): void
+    {
+        $this->showClaimsModal = false;
+        $this->claimsEmploymentId = null;
+    }
+
+    /**
+     * @return Collection<int, Claim>
+     */
+    public function getClaimsForModal(): Collection
+    {
+        $run = $this->getSelectedRun();
+        if ($run === null || $this->claimsEmploymentId === null) {
+            return collect();
+        }
+
+        return Claim::query()
+            ->withoutGlobalScope('branch')
+            ->with(['employee', 'employment', 'items.claimType'])
+            ->where('employment_id', $this->claimsEmploymentId)
+            ->where('status', ClaimStatus::Approved->value)
+            ->where('pay_with_payroll', true)
+            ->where(function ($q) use ($run): void {
+                $q->where('payroll_run_id', $run->getKey())
+                    ->orWhere(function ($unlinked) use ($run): void {
+                        $unlinked->whereNull('payroll_run_id')
+                            ->where(function ($period) use ($run): void {
+                                $period->where('claim_year', '<', $run->year)
+                                    ->orWhere(function ($sameYear) use ($run): void {
+                                        $sameYear->where('claim_year', $run->year)
+                                            ->where('claim_month', '<=', $run->month);
+                                    });
+                            });
+                    });
+            })
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    public function openOvertimeModal(int $employmentId): void
+    {
+        $run = $this->getSelectedRun();
+        if ($run === null) {
+            return;
+        }
+
+        /** @var PayrollItem|null $item */
+        $item = PayrollItem::query()
+            ->where('payroll_run_id', $run->getKey())
+            ->where('employment_id', $employmentId)
+            ->first();
+
+        if ($item === null) {
+            return;
+        }
+
+        $this->overtimeEmploymentId = $employmentId;
+        $this->overtimeStaffLabel = "{$item->staff_no} — {$item->employee_name}";
+        $this->showOvertimeModal = true;
+    }
+
+    public function closeOvertimeModal(): void
+    {
+        $this->showOvertimeModal = false;
+        $this->overtimeEmploymentId = null;
+    }
+
+    /**
+     * @return Collection<int, OvertimeRequest>
+     */
+    public function getOvertimeForModal(): Collection
+    {
+        $run = $this->getSelectedRun();
+        if ($run === null || $this->overtimeEmploymentId === null) {
+            return collect();
+        }
+
+        $periodEnd = CarbonImmutable::create($run->year, $run->month, 1)->endOfMonth();
+
+        return OvertimeRequest::query()
+            ->withoutGlobalScope('branch')
+            ->with('reviewer')
+            ->where('employment_id', $this->overtimeEmploymentId)
+            ->where('status', OvertimeStatus::Approved->value)
+            ->where(function ($q) use ($run, $periodEnd): void {
+                $q->where('payroll_run_id', $run->getKey())
+                    ->orWhere(function ($unlinked) use ($periodEnd): void {
+                        $unlinked->whereNull('payroll_run_id')
+                            ->whereDate('work_date', '<=', $periodEnd->toDateString());
+                    });
+            })
+            ->orderBy('work_date')
+            ->get();
+    }
+
     public function getStaffProfileUrl(int $employmentId): string
     {
         return EmploymentResource::getUrl('view', ['record' => $employmentId]);
+    }
+
+    public function getSalaryIncrementsUrl(): string
+    {
+        return SalaryIncrements::getUrl();
     }
 
     public function getRunDetailUrl(PayrollRun $run): string

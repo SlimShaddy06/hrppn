@@ -9,6 +9,7 @@ use App\Enums\PayrollRunType;
 use App\Enums\PayrollStatus;
 use App\Enums\SalaryChangeReason;
 use App\Filament\Pages\PayrollReviewGrid;
+use App\Filament\Resources\PayrollRuns\PayrollRunResource;
 use App\Models\Branch;
 use App\Models\Employee;
 use App\Models\Employment;
@@ -255,7 +256,118 @@ it('allows admin to tick staff one by one and blocks approval until all are tick
 
     expect(PayrollItem::query()->where('payroll_run_id', $run->getKey())->where('is_reviewed', false)->count())->toBe(0);
 
-    // Now approval succeeds
+    // Now approval succeeds (defaults to 1-click approve + lock!)
     $component->call('approveRun');
-    expect($run->fresh()->status)->toBe(PayrollStatus::Approved);
+    expect($run->fresh()->status)->toBe(PayrollStatus::Locked);
+});
+
+it('creates a new payroll month from the grid modal and hides duplicate resource menu', function (): void {
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    $admin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+    Filament::setTenant($besut, isQuiet: true);
+    $this->actingAs($admin);
+
+    expect(PayrollRunResource::shouldRegisterNavigation())->toBeFalse();
+
+    $component = Livewire::test(PayrollReviewGrid::class)
+        ->set('newRunYear', 2028)
+        ->set('newRunMonth', 1)
+        ->set('newRunType', PayrollRunType::Regular->value)
+        ->set('newRunPayDate', '2028-01-31')
+        ->call('createMonthRun')
+        ->assertOk();
+
+    $created = PayrollRun::query()
+        ->where('branch_id', $besut->getKey())
+        ->where('year', 2028)
+        ->where('month', 1)
+        ->first();
+
+    expect($created)->not->toBeNull()
+        ->and($created->status)->toBe(PayrollStatus::Computed)
+        ->and($component->get('selectedRunId'))->toBe($created->getKey());
+});
+
+it('opens salary increment history popup from monthly payroll grid', function (): void {
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    $admin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+    Filament::setTenant($besut, isQuiet: true);
+    $this->actingAs($admin);
+
+    $emp = Employee::query()->create(['full_name' => 'Gani HistoryPopup', 'ic_no' => '900707-11-6007', 'date_of_birth' => '1990-07-07']);
+    $job = Employment::query()->create([
+        'employee_id' => $emp->getKey(),
+        'staff_no' => 'BST-RV-07',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 200000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    app(UpdateBasicSalaryAction::class)->execute(
+        employment: $job,
+        newAmountSen: 215000,
+        effectiveDate: CarbonImmutable::create(2027, 12, 1),
+        reason: SalaryChangeReason::AnnualIncrement,
+        notes: 'Kenaikan 2027',
+    );
+
+    $run = PayrollRun::query()->create([
+        'year' => 2027,
+        'month' => 12,
+        'run_type' => PayrollRunType::Regular,
+        'status' => PayrollStatus::Draft,
+    ]);
+
+    $run = app(PayrollRunnerService::class)->compute($run, $admin->getKey());
+
+    Livewire::test(PayrollReviewGrid::class)
+        ->set('selectedRunId', $run->getKey())
+        ->call('openHistoryModal', $job->getKey())
+        ->assertSet('showHistoryModal', true)
+        ->assertSee('RM 2,000.00')
+        ->assertSee('RM 2,150.00')
+        ->assertSee('Kenaikan 2027');
+});
+
+it('auto-computes draft payroll items when opening the review grid', function (): void {
+    $besut = Branch::query()->where('code', 'PPKBESUT')->firstOrFail();
+    $admin = User::query()->where('email', 'admin.bst@ppn.test')->firstOrFail();
+    $permanent = EmploymentType::query()->where('code', 'PERMANENT')->firstOrFail();
+
+    app(BranchContext::class)->setBranch($besut);
+    Filament::setTenant($besut, isQuiet: true);
+    $this->actingAs($admin);
+
+    $emp = Employee::query()->create(['full_name' => 'Farah AutoDraft', 'ic_no' => '950606-11-6006', 'date_of_birth' => '1995-06-06']);
+    Employment::query()->create([
+        'employee_id' => $emp->getKey(),
+        'staff_no' => 'BST-RV-06',
+        'employment_type_id' => $permanent->getKey(),
+        'joined_at' => '2024-01-01',
+        'current_basic_salary_sen' => 260000,
+        'status' => EmploymentStatus::Active,
+    ]);
+
+    $draftRun = PayrollRun::query()->create([
+        'year' => 2027,
+        'month' => 11,
+        'run_type' => PayrollRunType::Regular,
+        'status' => PayrollStatus::Draft,
+    ]);
+
+    expect(PayrollItem::query()->where('payroll_run_id', $draftRun->getKey())->count())->toBe(0);
+
+    Livewire::test(PayrollReviewGrid::class)
+        ->set('selectedRunId', $draftRun->getKey())
+        ->assertOk()
+        ->assertSee('Farah AutoDraft');
+
+    expect($draftRun->fresh()->status)->toBe(PayrollStatus::Computed)
+        ->and(PayrollItem::query()->where('payroll_run_id', $draftRun->getKey())->count())->toBeGreaterThan(0);
 });

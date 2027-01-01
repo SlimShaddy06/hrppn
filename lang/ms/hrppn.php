@@ -29,6 +29,9 @@ return [
             'timeoff' => 'TimeOff',
             'timeoff_apply' => 'Mohon TimeOff',
             'timeoff_list' => 'Rekod TimeOff Saya',
+            'overtime' => 'Kerja Lebih Masa (OT)',
+            'overtime_apply' => 'Mohon OT',
+            'overtime_list' => 'Senarai OT Saya',
         ],
     ],
 
@@ -410,6 +413,9 @@ return [
         'notes' => 'Catatan',
         'reason' => 'Sebab',
         'effective_date' => 'Tarikh Kuat Kuasa',
+        'save' => 'Simpan',
+        'cancel' => 'Batal',
+        'close' => 'Tutup',
     ],
 
     'resources' => [
@@ -2288,9 +2294,17 @@ return [
         'switch_to_admin_hint' => 'Kembali ke paparan pentadbiran cawangan.',
     ],
     'payroll_review' => [
-        'nav_label' => 'Semakan Gaji (Grid)',
-        'title' => 'Semakan & Pengesahan Gaji (Jadual)',
+        'nav_label' => 'Pemprosesan Gaji',
+        'title' => 'Pemprosesan & Semakan Gaji',
         'baseline_note' => 'Perbandingan kenaikan berdasarkan :period atau Sejarah Gaji bulan ini.',
+        'steps' => [
+            'select_month' => 'Pilih Bulan',
+            'review_tick' => 'Semak & Tick OK',
+            'finish_download' => 'Selesai & Muat Turun',
+        ],
+        'downloads' => [
+            'heading' => 'Gaji selesai diproses — Muat turun fail:',
+        ],
         'fields' => [
             'select_run' => 'Pilih Pemprosesan Gaji',
             'note_placeholder' => 'Contoh: Semak semula OT, atau staf berhenti 15/12...',
@@ -2336,9 +2350,9 @@ return [
         ],
         'actions' => [
             'open_run' => 'Buka Pemprosesan',
-            'recompute' => 'Kira Semula',
-            'finalize_approve' => 'Setuju & Luluskan',
-            'confirm_approve' => 'Sahkan & Luluskan Gaji',
+            'recompute' => 'Muat Semula Kiraan',
+            'finalize_approve' => 'Proses & Luluskan Gaji',
+            'confirm_approve' => 'Sahkan, Proses & Luluskan',
             'tick_filtered' => 'Tick Semua Dipaparkan',
             'clear_ticks' => 'Reset Tick',
             'tick_tooltip' => 'Klik untuk sahkan gaji staf ini betul',
@@ -2348,7 +2362,18 @@ return [
             'edit_increment' => 'Tukar Gaji / Kenaikan',
             'add_note' => 'Catatan Semakan',
             'open_profile' => 'Buka Profil Staf',
+            'new_month' => 'Bulan Baru',
+            'create_and_open' => 'Cipta & Semak',
+            'advanced_options' => 'Pilihan Lain',
+            'save_inline_increments' => 'Simpan Kenaikan',
+            'view_history' => 'Klik untuk lihat sejarah kenaikan sebelum ini',
+            'add_increment_detailed' => 'Tambah Kenaikan Terperinci',
         ],
+        'history' => [
+            'heading' => 'Sejarah Kenaikan & Perubahan Gaji',
+            'empty' => 'Belum ada sejarah kenaikan gaji direkodkan untuk staf ini.',
+        ],
+        'inline_note' => 'Kenaikan tahunan (Jadual Semakan)',
         'alerts' => [
             'heading' => 'Perhatian / Perkara Terlepas Pandang',
             'unreviewed' => ':count staf belum ditick OK',
@@ -2366,6 +2391,8 @@ return [
             'heading' => 'Pengesahan Akhir & Kiraan Total Gaji',
             'blocked_unreviewed' => 'Tidak boleh luluskan lagi — masih ada :count staf belum disemak & ditick OK:',
             'warnings_heading' => 'Semak amaran berikut sebelum meneruskan kelulusan:',
+            'lock_after_label' => 'Terus kunci selepas lulus (disyorkan — 1 klik selesai)',
+            'lock_after_hint' => 'Potong baki ansuran hutang, ikat OT/tuntutan, dan buka butang muat turun terus.',
         ],
         'confirm' => [
             'recompute' => 'Kira semula gaji bagi tempoh ini? Tick staf akan dikekalkan jika amaun tidak berubah, dan direset automatik jika ada perubahan.',
@@ -2374,6 +2401,8 @@ return [
         ],
         'helpers' => [
             'increment_resets_tick' => 'Menyimpan kenaikan akan terus mengemas kini gaji pokok staf, mengira semula amaun bulan ini, dan mereset tick staf ini untuk semakan semula.',
+            'new_month_desc' => 'Cipta bulan gaji baharu — sistem akan auto-kira draf dan terus buka senarai semak.',
+            'inline_placeholder_tip' => 'Taip amaun (cth: 150) atau peratus (cth: 5%), kemudian tekan Enter atau klik Simpan Kenaikan.',
         ],
         'empty' => [
             'no_runs' => 'Tiada pemprosesan gaji dijumpai.',
@@ -2391,6 +2420,56 @@ return [
             'recomputed' => 'Gaji telah dikira semula. Tick dikekalkan untuk staf yang tiada perubahan amaun.',
             'note_saved' => 'Catatan semakan disimpan.',
             'increment_saved' => 'Kenaikan gaji disimpan dan amaun staf telah dikira semula.',
+            'auto_computed' => 'Draf kiraan gaji dijana automatik. Sila semak dan tick OK setiap staf sebelum proses & luluskan.',
+            'approved_and_locked' => 'Gaji selesai diluluskan dan dikunci! Fail bayaran & slip sedia dimuat turun.',
+            'run_created' => 'Bulan gaji baharu dicipta dan draf kiraan sedia disemak.',
+            'run_already_exists' => 'Bulan gaji tersebut sudah wujud — terus dibuka untuk semakan.',
+            'inline_empty' => 'Tiada kenaikan baharu ditaip dalam kotak Kenaikan.',
+            'inline_invalid' => 'Format tidak sah. Taip nombor positif seperti 150 atau 5%.',
+            'inline_saved' => 'Kenaikan gaji berjaya disimpan untuk :count staf.',
+        ],
+    ],
+    'salary_increments' => [
+        'nav_label' => 'Kenaikan Gaji',
+        'title' => 'Kenaikan Gaji Tahunan & Pelarasan',
+        'note_title' => 'Berasingan daripada bayaran bulanan:',
+        'note_body' => 'Gunakan halaman ini bila perlu naikkan gaji sahaja (contoh setahun sekali). Taip amaun seperti 150 atau peratus seperti 5% — jumlah dikira secara langsung sebelum disimpan.',
+        'summary_chip' => ':count staf • +:total',
+        'fields' => [
+            'uniform_fill' => 'Isi Seragam Pantas (Pilihan)',
+            'uniform_placeholder' => 'Cth: 100 atau 5%',
+            'generate_arrears' => 'Auto-jana tunggakan dalam draf gaji jika tarikh kuat kuasa sebelum bulan ini',
+            'notes_placeholder' => 'Contoh: Kenaikan tahunan 2027 (Lulus Mesyuarat)',
+        ],
+        'columns' => [
+            'increment_input' => 'Kenaikan (+RM / %)',
+            'history' => 'Sejarah',
+            'appointment_month' => 'Tarikh Lantikan / Bulan',
+        ],
+        'filters' => [
+            'all_months' => 'Semua Bulan Lantikan',
+            'due_effective_month' => 'Giliran :month (:count staf)',
+            'due_chip' => 'Bulan :month Sahaja (:count)',
+        ],
+        'totals' => [
+            'selected_label' => 'JUMLAH KENAIKAN DIPILIH (:count staf)',
+        ],
+        'actions' => [
+            'fill_all' => 'Isi Semua',
+            'clear' => 'Kosongkan',
+            'review_and_save' => 'Sahkan & Simpan Kenaikan',
+            'confirm_save' => 'Ya, Simpan Kenaikan',
+        ],
+        'confirm' => [
+            'heading' => 'Sahkan Kenaikan Gaji',
+            'subheading' => ':count staf dipilih • Tarikh kuat kuasa: :date',
+            'off_cycle_warning' => 'Perhatian: :count staf bukan bulan lantikan :month (semak semula jika tersilap):',
+        ],
+        'notices' => [
+            'invalid_input' => 'Format tidak sah. Taip nombor positif seperti 150 atau 5%.',
+            'uniform_applied' => 'Nilai :value diisi kepada :count staf yang dipaparkan.',
+            'nothing_to_save' => 'Sila masukkan sekurang-kurangnya satu kenaikan gaji dahulu.',
+            'saved' => 'Berjaya simpan kenaikan untuk :count staf (Jumlah: +:total).',
         ],
     ],
 ];

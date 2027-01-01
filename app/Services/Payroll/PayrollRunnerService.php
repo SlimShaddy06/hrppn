@@ -967,7 +967,7 @@ class PayrollRunnerService
             ->where('employment_id', $employment->getKey())
             ->where('status', OvertimeStatus::Approved->value)
             ->whereNull('payroll_run_id')
-            ->whereBetween('work_date', [$periodStart->toDateString(), $periodEnd->toDateString()])
+            ->whereDate('work_date', '<=', $periodEnd->toDateString())
             ->get();
 
         $totalOtSen = (int) $requests->sum('calculated_amount_sen');
@@ -1363,7 +1363,7 @@ class PayrollRunnerService
             ->whereIn('employment_id', $employmentIds)
             ->where('status', OvertimeStatus::Approved->value)
             ->whereNull('payroll_run_id')
-            ->whereBetween('work_date', [$periodStart->toDateString(), $periodEnd->toDateString()])
+            ->whereDate('work_date', '<=', $periodEnd->toDateString())
             ->update(['payroll_run_id' => $run->getKey()]);
     }
 

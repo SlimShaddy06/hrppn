@@ -50,7 +50,8 @@ class PayrollPreflightService
                 ->withoutGlobalScope('branch')
                 ->where('branch_id', $run->branch_id)
                 ->where('status', OvertimeStatus::Pending->value)
-                ->whereBetween('work_date', [$periodStart->toDateString(), $periodEnd->toDateString()])
+                ->whereNull('payroll_run_id')
+                ->whereDate('work_date', '<=', $periodEnd->toDateString())
                 ->count();
 
             $pendingClaimsCount = Claim::query()

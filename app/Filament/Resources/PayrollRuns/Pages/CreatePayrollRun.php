@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Filament\Resources\PayrollRuns\Pages;
 
 use App\Enums\PayrollStatus;
+use App\Filament\Pages\PayrollReviewGrid;
 use App\Filament\Resources\PayrollRuns\PayrollRunResource;
+use App\Models\PayrollRun;
+use App\Services\Payroll\PayrollRunnerService;
 use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Support\Facades\Auth;
 
 class CreatePayrollRun extends CreateRecord
 {
@@ -23,8 +27,15 @@ class CreatePayrollRun extends CreateRecord
         return $data;
     }
 
+    protected function afterCreate(): void
+    {
+        if ($this->record instanceof PayrollRun) {
+            app(PayrollRunnerService::class)->compute($this->record, Auth::id() ? (int) Auth::id() : null);
+        }
+    }
+
     protected function getRedirectUrl(): string
     {
-        return static::getResource()::getUrl('view', ['record' => $this->record]);
+        return PayrollReviewGrid::getUrl(['run' => $this->record->getKey()]);
     }
 }

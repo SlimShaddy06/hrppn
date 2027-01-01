@@ -43,7 +43,14 @@ class MyOvertimeResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clock';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 4;
+
+    protected static bool $shouldRegisterNavigation = false;
+
+    public static function getNavigationLabel(): string
+    {
+        return __('hrppn.nav.apply.overtime');
+    }
 
     public static function getModelLabel(): string
     {
@@ -57,15 +64,15 @@ class MyOvertimeResource extends Resource
 
     public static function getNavigationGroup(): ?string
     {
-        return User::personalNavigationGroup('hrppn.nav.groups.payroll');
-    }
-
-    public static function getNavigationSort(): ?int
-    {
-        return User::personalNavigationSort(1, 4);
+        return __('hrppn.nav.groups.apply');
     }
 
     public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
+    public static function canShowInApplyMenu(): bool
     {
         /** @var User|null $user */
         $user = Auth::user();

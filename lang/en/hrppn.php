@@ -29,6 +29,9 @@ return [
             'timeoff' => 'TimeOff',
             'timeoff_apply' => 'Apply TimeOff',
             'timeoff_list' => 'TimeOff History',
+            'overtime' => 'Overtime (OT)',
+            'overtime_apply' => 'Apply Overtime',
+            'overtime_list' => 'My Overtime List',
         ],
     ],
 
@@ -410,6 +413,9 @@ return [
         'notes' => 'Notes',
         'reason' => 'Reason',
         'effective_date' => 'Effective Date',
+        'save' => 'Save',
+        'cancel' => 'Cancel',
+        'close' => 'Close',
     ],
 
     'resources' => [
@@ -2288,9 +2294,17 @@ return [
         'switch_to_admin_hint' => 'Switch back to branch administration view.',
     ],
     'payroll_review' => [
-        'nav_label' => 'Payroll Review (Grid)',
-        'title' => 'Payroll Review & Approval (Spreadsheet Grid)',
+        'nav_label' => 'Payroll',
+        'title' => 'Payroll Processing & Review',
         'baseline_note' => 'Increment compared against :period or this month’s Salary History.',
+        'steps' => [
+            'select_month' => 'Pick Month',
+            'review_tick' => 'Review & Tick OK',
+            'finish_download' => 'Done & Download',
+        ],
+        'downloads' => [
+            'heading' => 'Payroll processed — Download files:',
+        ],
         'fields' => [
             'select_run' => 'Select Payroll Run',
             'note_placeholder' => 'e.g. Double-check OT, or staff resigned 15/12...',
@@ -2336,9 +2350,9 @@ return [
         ],
         'actions' => [
             'open_run' => 'Open Run',
-            'recompute' => 'Recompute',
-            'finalize_approve' => 'Approve & Finalize',
-            'confirm_approve' => 'Confirm & Approve Payroll',
+            'recompute' => 'Refresh Calculation',
+            'finalize_approve' => 'Process & Approve Payroll',
+            'confirm_approve' => 'Confirm, Process & Approve',
             'tick_filtered' => 'Tick All Shown',
             'clear_ticks' => 'Reset Ticks',
             'tick_tooltip' => 'Click to confirm this staff member’s salary is correct',
@@ -2348,7 +2362,18 @@ return [
             'edit_increment' => 'Update Salary / Increment',
             'add_note' => 'Review Note',
             'open_profile' => 'Open Staff Profile',
+            'new_month' => 'New Month',
+            'create_and_open' => 'Create & Review',
+            'advanced_options' => 'More Options',
+            'save_inline_increments' => 'Save Increments',
+            'view_history' => 'Click to view previous salary increments',
+            'add_increment_detailed' => 'Add Detailed Increment',
         ],
+        'history' => [
+            'heading' => 'Salary Increment History',
+            'empty' => 'No salary increment history recorded for this staff member yet.',
+        ],
+        'inline_note' => 'Annual increment (Review Grid)',
         'alerts' => [
             'heading' => 'Attention / Potential Overlooked Items',
             'unreviewed' => ':count staff not ticked OK yet',
@@ -2366,6 +2391,8 @@ return [
             'heading' => 'Final Review & Total Summary',
             'blocked_unreviewed' => 'Cannot approve yet — :count staff are still not reviewed & ticked OK:',
             'warnings_heading' => 'Review the following warnings before approving:',
+            'lock_after_label' => 'Lock immediately after approval (recommended — 1 click)',
+            'lock_after_hint' => 'Settles loan installments, binds OT/claims, and unlocks downloads right away.',
         ],
         'confirm' => [
             'recompute' => 'Recompute payroll for this period? Ticks are preserved if amounts do not change, and reset automatically if amounts change.',
@@ -2374,6 +2401,8 @@ return [
         ],
         'helpers' => [
             'increment_resets_tick' => 'Saving an increment updates basic salary, recomputes this month, and resets this staff member’s tick for re-review.',
+            'new_month_desc' => 'Create a new payroll month — drafts are auto-computed right away for review.',
+            'inline_placeholder_tip' => 'Type an amount (e.g. 150) or percent (e.g. 5%), then press Enter or click Save Increments.',
         ],
         'empty' => [
             'no_runs' => 'No payroll runs found.',
@@ -2391,6 +2420,56 @@ return [
             'recomputed' => 'Payroll recomputed. Review ticks kept for unchanged amounts.',
             'note_saved' => 'Review note saved.',
             'increment_saved' => 'Salary increment saved and staff payroll recomputed.',
+            'auto_computed' => 'Draft payroll calculation generated automatically. Review and tick OK each staff member before processing & approving.',
+            'approved_and_locked' => 'Payroll approved and locked! Payment lists & payslips are ready to download.',
+            'run_created' => 'New payroll month created and draft is ready for review.',
+            'run_already_exists' => 'That payroll month already exists — opened for review.',
+            'inline_empty' => 'No new increments entered in the Increment boxes.',
+            'inline_invalid' => 'Invalid format. Enter a positive number like 150 or 5%.',
+            'inline_saved' => 'Salary increments saved for :count staff.',
+        ],
+    ],
+    'salary_increments' => [
+        'nav_label' => 'Salary Increments',
+        'title' => 'Annual Salary Increments & Adjustments',
+        'note_title' => 'Separate from monthly payroll:',
+        'note_body' => 'Use this page only when updating basic salaries (e.g. once a year). Enter an amount like 150 or percent like 5% — totals preview live before saving.',
+        'summary_chip' => ':count staff • +:total',
+        'fields' => [
+            'uniform_fill' => 'Quick Uniform Fill (Optional)',
+            'uniform_placeholder' => 'e.g. 100 or 5%',
+            'generate_arrears' => 'Auto-generate arrears in the open payroll run if effective date is earlier',
+            'notes_placeholder' => 'e.g. 2027 Annual Increment (Board Approved)',
+        ],
+        'columns' => [
+            'increment_input' => 'Increment (+RM / %)',
+            'history' => 'History',
+            'appointment_month' => 'Appointment Date / Month',
+        ],
+        'filters' => [
+            'all_months' => 'All Appointment Months',
+            'due_effective_month' => 'Due in :month (:count staff)',
+            'due_chip' => ':month Only (:count)',
+        ],
+        'totals' => [
+            'selected_label' => 'SELECTED INCREMENT TOTAL (:count staff)',
+        ],
+        'actions' => [
+            'fill_all' => 'Fill All',
+            'clear' => 'Clear',
+            'review_and_save' => 'Review & Save Increments',
+            'confirm_save' => 'Confirm & Save',
+        ],
+        'confirm' => [
+            'heading' => 'Confirm Salary Increments',
+            'subheading' => ':count staff selected • Effective date: :date',
+            'off_cycle_warning' => 'Heads up: :count staff are not due in :month (verify if intentional):',
+        ],
+        'notices' => [
+            'invalid_input' => 'Invalid format. Enter a positive number like 150 or 5%.',
+            'uniform_applied' => 'Filled :value for :count displayed staff.',
+            'nothing_to_save' => 'Enter at least one salary increment first.',
+            'saved' => 'Saved increments for :count staff (Total: +:total).',
         ],
     ],
 ];
